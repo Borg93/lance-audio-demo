@@ -13,10 +13,26 @@ import { LAYER_H, LAYER_W, LAYERS } from './renderer.ts';
 export const LIVE_LIMIT = 8;
 export const LOOP_SECONDS = 3.5;
 const LOOP_FROM = 0.4;
-const MAX_LOADS = 6;
-const LIVE_FPS = 24;
+const MAX_LOADS = 10;
+/** The archive's preview clips are cut at 12 frames a second; copying frames faster only costs time. */
+const LIVE_FPS = 12;
 
-type Upload = (layer: number, source: OffscreenCanvas) => void;
+/**
+ * A request budget. Hugging Face allows an address 3,000 file requests in five minutes (10 a second), and everyone
+ * behind one office address shares that; past it every picture, clip and film answers 429 for minutes. The wall
+ * asks for at most REQUESTS_PER_SECOND on average, with a burst for the first screenful, and leaves room for the
+ * recording that plays in the viewer.
+ */
+const REQUESTS_PER_SECOND = 6;
+const REQUEST_BURST = 90;
+/** A picture that could not be fetched is asked for again after this long (it may have been rate limited). */
+const RETRY_MS = 30_000;
+
+type Upload = (
+	layer: number,
+	source: OffscreenCanvas | ImageBitmap | HTMLVideoElement,
+	origin?: readonly [number, number],
+) => void;
 
 interface Entry {
 	layer: number;
@@ -40,9 +56,24 @@ export class CardMedia {
 	#uploaded = false;
 	#loading = 0;
 	#live = new Map<string, Live>();
+	/** Films whose clip could not be played: not tried again (a retry on every frame stalls the wall). */
+	#deadLive = new Set<string>();
 	#stage = new OffscreenCanvas(LAYER_W, LAYER_H);
 	#ctx = this.#stage.getContext('2d')!;
 	#tick = 0;
+	#tokens = REQUEST_BURST;
+	#tokensAt = performance.now();
+	#waiting: ReturnType<typeof setTimeout> | undefined;
+
+	/** Take one request from the budget; false when it is spent for the moment. */
+	#spend(): boolean {
+		const now = performance.now();
+		this.#tokens = Math.min(REQUEST_BURST, this.#tokens + ((now - this.#tokensAt) / 1000) * REQUESTS_PER_SECOND);
+		this.#tokensAt = now;
+		if (this.#tokens < 1) return false;
+		this.#tokens -= 1;
+		return true;
+	}
 	/**
 	 * Demo recording (dev only): films do not play on their own; `seekTo` puts each at the recording's clock before a
 	 * frame is drawn, so a slow renderer still records them at true speed.
@@ -73,7 +104,7 @@ export class CardMedia {
 	 * Called once per frame with the items on screen, nearest the centre first: queues what is missing and decides
 	 * which films play.
 	 */
-	frame(visible: readonly Item[]): boolean {
+	frame(visible: readonly Item[], settled = true): boolean {
 		this.#tick++;
 		let added = false;
 		for (const [i, item] of visible.entries()) {
@@ -87,7 +118,10 @@ export class CardMedia {
 		}
 		if (added) this.#queue.sort((a, b) => a.priority - b.priority);
 		this.#pump();
-		this.#reconcileLive(visible.filter((x): x is VideoItem => x.type === 'video').slice(0, this.liveLimit));
+		// While the view is moving the nearest films change every frame; starting and stopping their players then is
+		// what makes dragging stutter. Films already playing carry on, and the set is chosen again once the view rests.
+		if (settled || this.liveLimit === 0)
+			this.#reconcileLive(visible.filter((x): x is VideoItem => x.type === 'video').slice(0, this.liveLimit));
 		this.#pumpLive();
 		const uploaded = this.#uploaded;
 		this.#uploaded = false;
@@ -128,6 +162,14 @@ export class CardMedia {
 
 	#pump() {
 		while (this.#loading < MAX_LOADS && this.#queue.length) {
+			if (!this.#spend()) {
+				// Out of budget: look again shortly, even if the wall is standing still.
+				this.#waiting ??= setTimeout(() => {
+					this.#waiting = undefined;
+					this.#pump();
+				}, 250);
+				return;
+			}
 			const { item } = this.#queue.shift()!;
 			this.#queued.delete(item.id);
 			if (this.#entries.has(item.id)) continue;
@@ -136,15 +178,30 @@ export class CardMedia {
 			this.#loading++;
 			this.#load(item)
 				.then((source) => {
-					if (this.#entries.get(item.id) !== entry) return;
-					this.#draw(source);
-					this.#upload(entry.layer, this.#stage);
+					if (this.#entries.get(item.id) !== entry) {
+						if (source instanceof ImageBitmap) source.close();
+						return;
+					}
+					if (source instanceof ImageBitmap && source.width === LAYER_W && source.height === LAYER_H) {
+						// Already the layer's size (cropped and scaled off the main thread): straight to the GPU.
+						this.#upload(entry.layer, source);
+						source.close();
+					} else {
+						this.#draw(source);
+						this.#upload(entry.layer, this.#stage);
+					}
 					entry.state = 'ready';
 					this.#uploaded = true;
 					this.onchange();
 				})
 				.catch(() => {
 					entry.state = 'failed';
+					// Let it be asked for again later: give the layer back and forget the attempt.
+					setTimeout(() => {
+						if (this.#entries.get(item.id) !== entry) return;
+						this.#entries.delete(item.id);
+						if (this.#byLayer.get(entry.layer) === item.id) this.#byLayer.delete(entry.layer);
+					}, RETRY_MS);
 				})
 				.finally(() => {
 					this.#loading--;
@@ -158,7 +215,38 @@ export class CardMedia {
 		const url = item.type === 'image' ? item.thumbnail : item.poster;
 		const res = await fetch(url, { mode: 'cors', referrerPolicy: 'no-referrer' });
 		if (!res.ok) throw new Error(`picture ${res.status}`);
-		return createImageBitmap(await res.blob());
+		// Decode, crop to 4:3 and scale to the layer's size off the main thread, so a picture landing costs the wall
+		// one small GPU copy instead of a canvas draw.
+		const full = await createImageBitmap(await res.blob());
+		const target = LAYER_W / LAYER_H;
+		let cw = full.width;
+		let ch = full.height;
+		if (cw / ch > target) cw = Math.round(ch * target);
+		else ch = Math.round(cw / target);
+		try {
+			return await createImageBitmap(
+				full,
+				Math.floor((full.width - cw) / 2),
+				Math.floor((full.height - ch) / 2),
+				cw,
+				ch,
+				{ resizeWidth: LAYER_W, resizeHeight: LAYER_H, resizeQuality: 'medium' },
+			);
+		} finally {
+			full.close();
+		}
+	}
+
+	/** Copy a playing film's current frame into its layer. */
+	#uploadFrame(layer: number, v: HTMLVideoElement) {
+		// A clip as wide as a layer (the archive's previews are) is copied straight from the video, its middle rows
+		// only; any other size goes through the staging canvas to be cropped and scaled.
+		if (v.videoWidth === LAYER_W && v.videoHeight >= LAYER_H) {
+			this.#upload(layer, v, [0, Math.floor((v.videoHeight - LAYER_H) / 2)]);
+		} else {
+			this.#draw(v, v.videoWidth, v.videoHeight);
+			this.#upload(layer, this.#stage);
+		}
 	}
 
 	/** Crop to fill 4:3, centre kept, into the staging canvas. */
@@ -183,7 +271,10 @@ export class CardMedia {
 				this.#live.delete(id);
 			}
 		for (const item of wanted) {
-			if (this.#live.has(item.id) || this.#entries.get(item.id)?.state !== 'ready') continue;
+			if (this.#live.has(item.id) || this.#deadLive.has(item.id)) continue;
+			if (this.#entries.get(item.id)?.state !== 'ready') continue;
+			if (!this.#spend()) break;
+			if (this.#entries.get(item.id)?.state !== 'ready') continue;
 			const video = document.createElement('video');
 			video.muted = true;
 			video.playsInline = true;
@@ -194,7 +285,8 @@ export class CardMedia {
 				'loadedmetadata',
 				() => {
 					const d = Number.isFinite(video.duration) ? video.duration : 0;
-					live.from = Math.max(0, Math.min(d * LOOP_FROM, d - LOOP_SECONDS - 0.05));
+					// An archive moment has its own short clip: play that from its start.
+					live.from = item.preview ? 0 : Math.max(0, Math.min(d * LOOP_FROM, d - LOOP_SECONDS - 0.05));
 					video.currentTime = live.from;
 					if (this.manualClock) video.addEventListener('seeked', () => (live.ready = true), { once: true });
 					else video.play().catch(() => undefined);
@@ -202,8 +294,15 @@ export class CardMedia {
 				{ once: true },
 			);
 			video.addEventListener('playing', () => (live.ready = true));
-			video.addEventListener('error', () => this.#live.delete(item.id), { once: true });
-			video.src = item.src;
+			video.addEventListener(
+				'error',
+				() => {
+					this.#deadLive.add(item.id);
+					this.#live.delete(item.id);
+				},
+				{ once: true },
+			);
+			video.src = item.preview ?? item.src;
 			this.#live.set(item.id, live);
 		}
 	}
@@ -224,8 +323,7 @@ export class CardMedia {
 			const e = this.#entries.get(id);
 			if (!e || e.state !== 'ready' || !v.videoWidth) continue;
 			live.lastFrameAt = now;
-			this.#draw(v, v.videoWidth, v.videoHeight);
-			this.#upload(e.layer, this.#stage);
+			this.#uploadFrame(e.layer, v);
 			this.#uploaded = true;
 		}
 	}
@@ -243,10 +341,7 @@ export class CardMedia {
 					const done = () => {
 						clearTimeout(timer);
 						const e = this.#entries.get(id);
-						if (e && e.state === 'ready') {
-							this.#draw(v, v.videoWidth, v.videoHeight);
-							this.#upload(e.layer, this.#stage);
-						}
+						if (e && e.state === 'ready') this.#uploadFrame(e.layer, v);
 						resolve();
 					};
 					const timer = setTimeout(done, 3000);
@@ -274,6 +369,7 @@ export class CardMedia {
 			live.video.load();
 		}
 		this.#live.clear();
+		clearTimeout(this.#waiting);
 		this.#queue.length = 0;
 		this.#queued.clear();
 	}

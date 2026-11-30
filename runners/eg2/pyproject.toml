@@ -1,0 +1,23 @@
+# The `eg2` runner — EmbeddingGemma 2 vectors (text / clip / audio) per chunk.
+#
+# Its own env (like topics/voiceprint): sentence-transformers + a recent
+# transformers that knows the EmbeddingGemma 2 architecture. ratch stays
+# model-free; this runner imports ratch only for pure helpers (wav/ffmpeg, paths).
+[project]
+name = "ratch-runner-eg2"
+version = "0.0.0"
+description = "EmbeddingGemma 2 multimodal embeddings → eg2_{text,clip,audio}.lance (static WebGPU demo)."
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "sentence-transformers>=5.2",
+    "transformers>=5.0",
+    "torch>=2.9",
+    "pylance>=4.0",
+    "numpy<3",
+    "pillow",
+    "soundfile",
+    "tqdm",
+]
+
+[tool.uv]
+package = false

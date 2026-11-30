@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Noise Review</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e3e1dc;
+    --accent: #2f5d8a; --junk: #b4442f; --ok: #2f7d4f; --chip: #ecebe6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #9b9a95; --line: #33322f;
+      --accent: #7fa8d1; --junk: #e07a63; --ok: #6fbf8c; --chip: #2a2a27; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding: 12px 16px; }
+  h1 { font-size: 16px; margin: 0 0 8px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { border: 1px solid var(--line); background: var(--chip); color: var(--ink); border-radius: 999px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+  .chip[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  .chip b { font-weight: 600; margin-left: 4px; opacity: .8; }
+  .tools { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  button.act { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; padding: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; }
+  .card.junk { outline: 2px solid var(--junk); } .card.ok { outline: 2px solid var(--ok); }
+  .card img { width: 100%; aspect-ratio: 16/9; object-fit: cover; background: #000; display: block; }
+  .body { padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--chip); color: var(--muted); }
+  .title { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .text { font-size: 13px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .cap { font-size: 12px; color: var(--muted); font-style: italic; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .nums { font: 11px ui-monospace, monospace; color: var(--muted); }
+  dialog { width: min(960px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 0; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog { width: min(1180px, calc(100vw - 32px)); }
+  .media { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; background: #000; }
+  @media (max-width: 720px) { .media { grid-template-columns: 1fr; } }
+  dialog video { width: 100%; background: #000; display: block; max-height: 56vh; }
+  .frame { display: flex; flex-direction: column; gap: 4px; padding: 8px; color: #ddd; font-size: 12px; }
+  .frame img { width: 100%; border-radius: 4px; }
+  .frame .lbl { text-transform: uppercase; letter-spacing: .04em; font-size: 10px; color: #999; }
+  .transcript { max-height: 22vh; overflow-y: auto; font-size: 14px; line-height: 1.6; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+  .transcript .ctx { color: var(--muted); font-size: 13px; }
+  .transcript .w { border-radius: 3px; transition: background .1s; }
+  .transcript .w.past { color: var(--ink); }
+  .transcript .w.now { background: var(--accent); color: var(--bg); }
+  .transcript .cur .w:not(.past):not(.now) { color: var(--muted); }
+  .dbody { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+  .empty { padding: 32px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Noise review</h1>
+  <div class="sub" id="sub">loading…</div>
+  <div class="chips" id="chips"></div>
+  <div class="tools">
+    <span class="sub">Click a card to play from the chunk start. In the player: <kbd>j</kbd> junk · <kbd>k</kbd> ok · <kbd>→</kbd> next · <kbd>g</kbd> jump to the gap after.</span>
+    <button class="act" id="export">Export labels (JSON)</button>
+    <span class="sub" id="labelcount"></span>
+  </div>
+</header>
+<main id="grid"></main>
+<dialog id="dlg">
+  <div class="media">
+    <video id="vid" controls preload="metadata"></video>
+    <div class="frame">
+      <span class="lbl">Analysed frame (chunk start)</span>
+      <img id="dframe" alt="">
+      <span class="lbl">Caption</span>
+      <span id="dcap"></span>
+    </div>
+  </div>
+  <div class="dbody">
+    <div class="tags" id="dtags"></div>
+    <div class="title" id="dtitle"></div>
+    <div class="transcript" id="dtext"></div>
+    <div class="nums" id="dnums"></div>
+    <div class="row">
+      <button class="act" id="bjunk">Junk (j)</button>
+      <button class="act" id="bok">OK (k)</button>
+      <button class="act" id="bgap">Jump to gap after (g)</button>
+      <button class="act" id="bnext">Next (→)</button>
+      <button class="act" id="bclose">Close (Esc)</button>
+    </div>
+  </div>
+</dialog>
+<script>
+const KEY = "noise-review-labels";
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } };
+const save = (l) => { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch {} };
+let labels = load(), rows = [], group = null, view = [], cur = -1;
+const $ = (id) => document.getElementById(id);
+const id = (r) => `${r.doc_id}_${r.chunk_id}`;
+const fmt = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return (h ? h + ":" : "") + String(m).padStart(h ? 2 : 1, "0") + ":" + String(x).padStart(2, "0"); };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+fetch("/review/data.json")
+  .then((r) => { if (!r.ok) throw new Error(`data.json → HTTP ${r.status}`); return r.json(); })
+  .catch((e) => { $("sub").textContent = `Could not load data: ${e.message}. Open http://localhost:8765/review/ (with the trailing slash).`; throw e; })
+  .then((d) => {
+  rows = d.rows;
+  const groups = [...new Set(rows.map((r) => r.group))];
+  $("sub").textContent = `${d.total.toLocaleString()} chunks in total · ${rows.length} samples · flagged in total: ` +
+    Object.entries(d.summary).map(([k, v]) => `${k} ${v.toLocaleString()}`).join(" · ");
+  $("chips").innerHTML = groups.map((g) => `<button class="chip" data-g="${esc(g)}" aria-pressed="false">${esc(g)}<b>${rows.filter((r) => r.group === g).length}</b></button>`).join("");
+  $("chips").onclick = (e) => { const b = e.target.closest(".chip"); if (!b) return; group = group === b.dataset.g ? null : b.dataset.g; render(); };
+  render();
+});
+
+function render() {
+  document.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.g === group)));
+  view = rows.filter((r) => !group || r.group === group);
+  $("grid").innerHTML = view.length ? view.map((r, i) => `
+    <article class="card ${labels[id(r)] || ""}" data-i="${i}">
+      <img loading="lazy" src="/review/frames/${r.doc_id}_${r.chunk_id}.jpg" alt="">
+      <div class="body">
+        <div class="tags">${r.reason.split(",").filter(Boolean).map((t) => `<span class="tag">${esc(t)}</span>`).join("") || '<span class="tag">clean</span>'}</div>
+        <div class="title" title="${esc(r.namn)}">${esc(r.namn)}</div>
+        <div class="text">${esc(r.text) || "<i>(no text)</i>"}</div>
+        <div class="cap">${esc(r.caption)}</div>
+        <div class="nums">${fmt(r.start)}–${fmt(r.end)} · ${r.wps} w/s · gap after ${fmt(r.gap_after)}</div>
+      </div>
+    </article>`).join("") : '<div class="empty">No samples.</div>';
+  const n = Object.keys(labels).length; $("labelcount").textContent = n ? `${n} labelled` : "";
+}
+
+$("grid").onclick = (e) => { const c = e.target.closest(".card"); if (c) open(+c.dataset.i); };
+function open(i) {
+  cur = i; const r = view[i]; if (!r) return;
+  // small pre-cut clip (starts 2 s before the chunk); fall back to seeking the full source mp4
+  const v = $("vid"), clip = `/review/clips/${r.doc_id}_${r.chunk_id}.mp4`;
+  v.dataset.offset = String(Math.max(0, r.start - 2));
+  v.src = clip;
+  v.onerror = () => {
+    if (v.src.includes("/review/clips/")) { v.dataset.offset = "0"; v.src = `/input/sv/${encodeURIComponent(r.audio_path)}#t=${r.start}`; v.play().catch(() => {}); }
+    else $("dnums").textContent = "Video not available yet (still downloading?): " + r.audio_path;
+  };
+  v.play().catch(() => {});
+  $("dtags").innerHTML = r.reason.split(",").filter(Boolean).map((t) => `<span class="tag">${esc(t)}</span>`).join("");
+  $("dtitle").textContent = r.namn; $("dcap").textContent = r.caption || "";
+  $("dframe").src = `/review/frames/${r.doc_id}_${r.chunk_id}.jpg`;
+  const curHtml = r.word_times && r.word_times.length
+    ? r.word_times.map(([s, e, t], i) => `<span class="w" data-s="${s}" data-e="${e}" data-i="${i}">${esc(t)}</span>`).join("")
+    : esc(r.text || "(no text)");
+  $("dtext").innerHTML =
+    (r.prev_text ? `<div class="ctx">… ${esc(r.prev_text)}</div>` : "") +
+    `<div class="cur">${curHtml}</div>` +
+    (r.next_text ? `<div class="ctx">${esc(r.next_text)} …</div>` : "");
+  $("dtext").scrollTop = 0;
+  $("dnums").textContent = `${r.audio_path} · ${fmt(r.start)}–${fmt(r.end)} · ${r.words} words · ${(+r.wps).toFixed(2)} w/s · gap before ${fmt(r.gap_before)} · gap after ${fmt(r.gap_after)} · video speech coverage ${Math.round(r.doc_coverage*100)}% · black-sim ${(+r.frame_black_sim).toFixed(2)} · img cluster ${r.atlas_img_cluster} · cap cluster ${r.atlas_cap_cluster}`;
+  if (!$("dlg").open) $("dlg").showModal();
+}
+function label(v) { const r = view[cur]; if (!r) return; labels[id(r)] = v; save(labels); render(); open(cur + 1); }
+$("bjunk").onclick = () => label("junk"); $("bok").onclick = () => label("ok");
+$("bnext").onclick = () => open(cur + 1); $("bclose").onclick = () => $("dlg").close();
+$("bgap").onclick = () => {
+  const r = view[cur], v = $("vid");
+  // the clip ends ~2 s after the chunk; the gap itself is only in the full source video
+  if (v.src.includes("/review/clips/")) { v.dataset.offset = "0"; v.src = `/input/sv/${encodeURIComponent(r.audio_path)}#t=${r.end + 2}`; v.play().catch(() => {}); }
+  else v.currentTime = r.end + 2;
+};
+// karaoke: absolute video time = clip offset + currentTime; click a word to seek to it
+$("vid").addEventListener("timeupdate", () => {
+  const v = $("vid"), t = Number(v.dataset.offset || 0) + v.currentTime;
+  let nowEl = null;
+  for (const w of $("dtext").querySelectorAll(".w")) {
+    const s = +w.dataset.s, e = +w.dataset.e;
+    w.classList.toggle("past", e <= t);
+    const now = s <= t && t < e + 0.15;
+    w.classList.toggle("now", now);
+    if (now) nowEl = w;
+  }
+  if (nowEl) nowEl.scrollIntoView({ block: "nearest" });
+});
+$("dtext").addEventListener("click", (e) => {
+  const w = e.target.closest(".w"); if (!w) return;
+  const v = $("vid"); v.currentTime = Math.max(0, +w.dataset.s - Number(v.dataset.offset || 0)); v.play().catch(() => {});
+});
+$("dlg").addEventListener("close", () => { $("vid").pause(); $("vid").removeAttribute("src"); $("vid").load(); });
+document.addEventListener("keydown", (e) => {
+  if (!$("dlg").open) return;
+  if (e.key === "j") label("junk"); else if (e.key === "k") label("ok");
+  else if (e.key === "ArrowRight") open(cur + 1); else if (e.key === "g") $("bgap").click();
+});
+$("export").onclick = () => {
+  const out = rows.filter((r) => labels[id(r)]).map((r) => ({ doc_id: r.doc_id, chunk_id: r.chunk_id, group: r.group, reason: r.reason, label: labels[id(r)] }));
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: "application/json" }));
+  a.download = "noise_labels.json"; a.click();
+};
+</script>
+</body>
+</html>

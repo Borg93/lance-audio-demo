@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Presskonferenser</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+  /* Search over Swedish government press conferences, dressed as what the footage is: 1990s video.
+     Each card is a small CRT with a tape-deck readout; header and labels borrow teletext's block colours. */
+  :root {
+    --bg: #0b0c10; --case: #1b1d24; --case2: #262932; --ink: #e9e6da; --muted: #9a9788; --line: #33363f;
+    --cyan: #3fe0e0; --yellow: #f5e050; --green: #5fe07a; --red: #f0504a;
+    --osd: "VT323", ui-monospace, Menlo, monospace; --sans: "IBM Plex Sans", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; } [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); }
+  header { padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 10px; border-bottom: 2px solid var(--line); position: sticky; top: 0; z-index: 5; background: var(--bg); }
+  .top { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+  h1 { font: 30px/1 var(--osd); margin: 0; letter-spacing: .04em; color: #000; background: var(--yellow); padding: 3px 10px 1px; }
+  .page { font: 22px/1 var(--osd); color: var(--cyan); }
+  .grow { flex: 1 1 0; }
+  label.toggle { font: 20px/1 var(--osd); color: var(--green); display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; }
+  input[type="search"] { flex: 1 1 220px; min-width: 0; font: 22px/1.1 var(--osd); letter-spacing: .03em; padding: 8px 10px 6px; border: 2px solid var(--line); border-radius: 4px; background: #000; color: var(--ink); }
+  input[type="search"]:focus-visible, button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  button.key { font: 22px/1 var(--osd); color: #000; background: var(--cyan); border: 0; border-radius: 4px; padding: 8px 16px 6px; cursor: pointer; }
+  button.key.alt { background: var(--case2); color: var(--ink); border: 1px solid var(--line); }
+  button.key:disabled { opacity: .45; cursor: default; }
+  #status { color: var(--muted); font-size: 13px; min-height: 1.45em; }
+  #status b { color: var(--green); font-weight: 500; }
+  #status .bad { color: var(--red); }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; padding: 18px 16px 48px; }
+
+  .card { background: linear-gradient(180deg, var(--case2), var(--case)); border: 1px solid #000; border-radius: 12px; padding: 9px 9px 10px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 6px 14px rgba(0,0,0,.5); cursor: pointer; display: flex; flex-direction: column; gap: 8px;
+    min-width: 0; color: inherit; font: inherit; text-align: left; }
+  .card:hover, .card:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  .screen { position: relative; aspect-ratio: 5 / 4; border-radius: 14px / 12px; overflow: hidden; background: #000; box-shadow: inset 0 0 0 2px #000, 0 0 0 1px #3a3d47; }
+  .screen img, .screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; filter: saturate(1.12) contrast(1.05); }
+  .screen video { opacity: 0; transition: opacity .7s ease; }
+  .screen video.on { opacity: 1; }
+  .screen::before { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    background: repeating-linear-gradient(180deg, rgba(0,0,0,0) 0 2px, rgba(0,0,0,.22) 2px 3px); mix-blend-mode: multiply; }
+  .screen::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 45%, rgba(255,255,255,.05) 0, rgba(0,0,0,0) 45%, rgba(0,0,0,.5) 100%); }
+  .osd { position: absolute; z-index: 4; font: 19px/1 var(--osd); color: #fff; text-shadow: 0 0 4px rgba(255,255,255,.55), 1px 1px 0 #000; letter-spacing: .05em; pointer-events: none; }
+  .osd.play { left: 9px; top: 7px; color: var(--green); text-shadow: 0 0 5px rgba(95,224,122,.7), 1px 1px 0 #000; }
+  .osd.tc { right: 9px; bottom: 6px; }
+  .body { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0 2px; }
+  .title { font: 20px/1.05 var(--osd); color: var(--cyan); letter-spacing: .03em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-transform: uppercase; }
+  .text { font-size: 13px; color: #d5d2c5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; min-height: 1.45em; }
+  .tape { font: 17px/1 var(--osd); color: var(--yellow); letter-spacing: .04em; }
+
+  dialog { width: min(820px, calc(100vw - 24px)); max-height: calc(100vh - 24px); background: var(--case); color: var(--ink); border: 1px solid #000; border-radius: 14px; padding: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.7); }
+  dialog::backdrop { background: rgba(0, 0, 0, .75); }
+  dialog .screen { aspect-ratio: auto; border-radius: 16px / 14px; }
+  dialog .screen::before, dialog .screen::after { display: none; }   /* the full video plays clean, with working controls */
+  dialog video { position: static; opacity: 1; width: 100%; height: auto; max-height: 56vh; display: block; filter: none; }
+  .dbody { padding: 12px 4px 2px; display: flex; flex-direction: column; gap: 6px; }
+  .dbody .title { -webkit-line-clamp: 4; }
+  #dText { max-height: 22vh; overflow: auto; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  @media (prefers-reduced-motion: reduce) { .screen video { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>PRESSKONFERENSER</h1>
+    <span class="page">P100 · ROSENBAD</span>
+    <span class="grow"></span>
+    <label class="toggle"><input type="checkbox" id="auto" checked> AUTO PLAY</label>
+  </div>
+  <form id="f">
+    <input type="search" id="q" placeholder="Sök i presskonferenserna, t.ex. arbetslöshet och sysselsättning" aria-label="Sök" autocomplete="off">
+    <button class="key" id="go" disabled>SÖK ▶</button>
+    <button class="key alt" id="shuffle" type="button" disabled>SLUMPA</button>
+  </form>
+  <div id="status">Laddar…</div>
+</header>
+<main id="grid"></main>
+<dialog id="dlg">
+  <div class="screen"><video id="full" controls playsinline></video></div>
+  <div class="dbody">
+    <div class="title" id="dTitle"></div><div class="tape" id="dTime"></div><div id="dText"></div>
+    <div class="row"><button class="key" id="dClose">STOP ■</button></div>
+  </div>
+</dialog>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+<script type="module">
+// Everything runs in the browser. The data (vectors, keyword index, clips, videos) sits in a public
+// Hugging Face bucket; the query is embedded here with EmbeddingGemma 2 and matched against the stored vectors.
+const DATA = new URL(new URLSearchParams(location.search).get("data") || "https://huggingface.co/buckets/Gabriel/press-conference-videos/resolve/eg2", location.href).href.replace(/\/$/, "");
+const W = { text: 1.0, bm25: 1.0, frame: 0.5, audio: 0.5 };   // weights of the ranked lists in the fusion
+const K = 60, RRF_K = 60, SHOWN = 48;
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const tc = (s) => { s = Math.floor(s); return [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60].map((x) => String(x).padStart(2, "0")).join(":"); };
+const band = (doc) => doc.media.split("/").at(-2).replace("_00001", "");
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+let meta, rows, first, model = null, tok = null, bm25 = null, hls = null;
+const legs = {}, parts = {};          // parts: what has loaded so far, shown in the status line
+window.demo = { ready: false, last: null, parts };
+
+function status(msg, bad) {
+  const names = { text: "text", frame: "bild", audio: "ljud", bm25: "nyckelord", model: "modell" };
+  const s = Object.keys(names).map((k) => parts[k] === true ? `<b>${names[k]} ✓</b>` : parts[k] === false ? `<span class="bad">${names[k]} ✗</span>` : `${names[k]} …`).join(" · ");
+  $("status").innerHTML = ""; $("status").append(el("span", bad ? "bad" : "", msg + "  "));
+  const span = el("span"); span.innerHTML = s; $("status").append(span);
+}
+
+// ---- cards: a quiet loop. The still underneath IS the clip's first frame, so the clip fades in over it,
+// plays once a little slow, fades back to that frame, rests, and starts again. Only visible cards play.
+const RATE = 0.7, FADE = 0.75;
+function start(v) {
+  if (v.dataset.run === "1") return;
+  v.dataset.run = "1";
+  if (!v.src) v.src = v.dataset.src;
+  v.playbackRate = RATE;
+  const again = () => { if (v.dataset.run !== "1") return; v.currentTime = 0; v.playbackRate = RATE; v.play().then(() => v.classList.add("on")).catch(() => {}); };
+  v.ontimeupdate = () => { if (v.duration && v.duration - v.currentTime < FADE * RATE) v.classList.remove("on"); };
+  v.onended = () => { clearTimeout(v._t); v._t = setTimeout(again, 900 + Math.random() * 1400); };
+  clearTimeout(v._t); v._t = setTimeout(again, Math.random() * 1200);
+}
+function stop(v) { v.dataset.run = "0"; clearTimeout(v._t); v.classList.remove("on"); v.pause(); }
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) (e.isIntersecting && $("auto").checked && !calm ? start : stop)(e.target);
+}, { threshold: 0.4 });
+
+const textCache = new Map();
+async function chunkText(i) {
+  const d = rows.doc[i];
+  if (!textCache.has(d)) textCache.set(d, fetch(`${DATA}/text/${d}.json`).then((r) => r.json()));
+  return (await textCache.get(d))[i - first[d]] || "";
+}
+
+function render(ids) {
+  for (const v of document.querySelectorAll("main video")) { io.unobserve(v); stop(v); }
+  $("grid").replaceChildren(...ids.map((i) => {
+    const d = rows.doc[i], doc = meta.docs[d];
+    const card = el("button", "card"); card.type = "button"; card.title = doc.title;
+    const screen = el("div", "screen");
+    const clip = `${DATA}/clips/${doc.media.split("/").at(-2)}/${rows.c[i]}`;
+    const img = Object.assign(el("img"), { src: clip + ".jpg", alt: "", loading: "lazy", decoding: "async" });
+    const v = Object.assign(el("video"), { muted: true, playsInline: true, preload: "none" });
+    v.dataset.src = clip + ".mp4";
+    screen.append(img, v, el("span", "osd play", "PLAY ▶"), el("span", "osd tc", tc(rows.o[i])));
+    const body = el("div", "body"), text = el("div", "text", "…");
+    body.append(el("div", "title", doc.title), text, el("div", "tape", `BAND ${band(doc)}`));
+    chunkText(i).then((t) => { text.textContent = t || "(inga ord)"; }).catch(() => { text.textContent = ""; });
+    card.append(screen, body);
+    card.onclick = () => play(i);
+    io.observe(v);
+    return card;
+  }));
+}
+
+// ---- the whole video, opened at the chunk's moment (the playlist leaves out the long dead stretches)
+function play(i) {
+  const doc = meta.docs[rows.doc[i]], at = rows.start[i], v = $("full");
+  $("dTitle").textContent = doc.title;
+  $("dTime").textContent = `BAND ${band(doc)} · ${tc(rows.o[i])} · HELA INSPELNINGEN`;
+  $("dText").textContent = "…"; chunkText(i).then((t) => { $("dText").textContent = t; }).catch(() => {});
+  if (hls) { hls.destroy(); hls = null; }
+  if (window.Hls && Hls.isSupported()) { hls = new Hls({ startPosition: at }); hls.loadSource(doc.media); hls.attachMedia(v); hls.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {})); }
+  else { v.src = doc.media; v.addEventListener("loadedmetadata", () => { v.currentTime = at; v.play().catch(() => {}); }, { once: true }); }   // Safari plays HLS itself
+  window.demo.playing = { row: i, at };
+  $("dlg").showModal();
+}
+$("dClose").onclick = () => $("dlg").close();
+$("dlg").addEventListener("close", () => { const v = $("full"); v.pause(); if (hls) { hls.destroy(); hls = null; } v.removeAttribute("src"); v.load(); });
+$("auto").onchange = () => document.querySelectorAll("main video").forEach((v) => { io.unobserve(v); io.observe(v); });
+
+// ---- search
+function topk({ v, s }, q) {
+  const D = meta.dim, n = meta.count, best = new Float32Array(K).fill(-Infinity), idx = new Int32Array(K).fill(-1);
+  let low = 0;                                   // position of the smallest score kept so far
+  for (let i = 0, o = 0; i < n; i++, o += D) {
+    let d = 0;
+    for (let j = 0; j < D; j++) d += q[j] * v[o + j];
+    d *= s[i];
+    if (d > best[low]) { best[low] = d; idx[low] = i; low = 0; for (let k = 1; k < K; k++) if (best[k] < best[low]) low = k; }
+  }
+  return [...idx.keys()].filter((k) => idx[k] >= 0).sort((a, b) => best[b] - best[a]).map((k) => idx[k]);
+}
+async function embedQuery(q) {
+  const { sentence_embedding } = await model(await tok([meta.query_prefix + q]));
+  return sentence_embedding.slice(null, [0, meta.dim]).normalize(2, -1).data;
+}
+function keywordHits(query) {
+  return new Promise((resolve) => { bm25.onmessage = (e) => resolve(e.data.ids || []); bm25.postMessage({ query, k: K }); });
+}
+async function search(query) {
+  const t0 = performance.now(), lists = {};
+  if (model) { const q = await embedQuery(query); for (const leg of Object.keys(legs)) lists[leg] = topk(legs[leg], q); }
+  const t1 = performance.now();
+  if (parts.bm25 === true) lists.bm25 = await keywordHits(query);
+  const score = new Map();
+  for (const [leg, ids] of Object.entries(lists)) ids.forEach((id, r) => score.set(id, (score.get(id) ?? 0) + (W[leg] ?? 0) / (RRF_K + r)));
+  const hits = [...score].sort((a, b) => b[1] - a[1]).slice(0, SHOWN).map(([i]) => i);
+  window.demo.last = { query, used: Object.keys(lists), hits, text_top5: (lists.text || []).slice(0, 5), vector_ms: Math.round(t1 - t0), total_ms: Math.round(performance.now() - t0) };
+  return hits;
+}
+function shuffle() {
+  const ids = new Set(); while (ids.size < SHOWN) ids.add(Math.floor(Math.random() * meta.count));
+  render([...ids]);
+  status(`${meta.count.toLocaleString("sv")} ögonblick ur ${meta.docs.length.toLocaleString("sv")} presskonferenser. Slumpat urval – sök eller klicka på ett kort för hela inspelningen.`);
+}
+$("shuffle").onclick = shuffle;
+$("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const query = $("q").value.trim(); if (!query || !window.demo.ready) return;
+  $("go").disabled = true; status("Söker…");
+  try {
+    const hits = await search(query), l = window.demo.last;
+    render(hits); scrollTo({ top: 0 });
+    status(`${hits.length} träffar på ”${query}” (${l.total_ms} ms, sökt i: ${l.used.map((u) => ({ text: "text", frame: "bild", audio: "ljud", bm25: "nyckelord" })[u]).join(", ")}).`);
+  } catch (err) { status("Sökningen misslyckades: " + err.message, true); }
+  $("go").disabled = false;
+});
+
+// ---- loading: cards first, then each search part by itself; search opens as soon as one part is ready
+const bin = async (f, T) => { const r = await fetch(`${DATA}/${f}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return new T(await r.arrayBuffer()); };
+function ready() { if (!window.demo.ready && (parts.bm25 === true || (model && legs.text))) { window.demo.ready = true; $("go").disabled = false; } status($("status").firstChild?.textContent.trim() || ""); }
+
+async function loadLeg(leg) {
+  try { legs[leg] = { v: await bin(`${leg}.i8`, Int8Array), s: await bin(`${leg}.scale.f32`, Float32Array) }; parts[leg] = true; }
+  catch (e) { parts[leg] = false; console.warn(e); }
+  ready();
+}
+async function loadModel() {
+  try {
+    const { AutoConfig, AutoModel, AutoTokenizer } = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2");
+    // The small (4-bit and 8-bit) model files only run on WebGPU: the CPU backend lacks an operator they use,
+    // and the full-precision file is 1 GB. Without WebGPU the page searches by keywords only.
+    const adapter = navigator.gpu ? await navigator.gpu.requestAdapter().catch(() => null) : null;
+    if (!adapter) throw new Error("WebGPU saknas i den här webbläsaren – sökningen använder bara nyckelord");
+    const device = "webgpu";
+    const config = await AutoConfig.from_pretrained(meta.model);
+    config.vision_config = config.audio_config = null;            // text encoder only
+    const m = await AutoModel.from_pretrained(meta.model, { config, device, dtype: "q4" });
+    tok = await AutoTokenizer.from_pretrained(meta.model); model = m;
+    parts.model = true; window.demo.device = device;
+  } catch (e) { parts.model = false; window.demo.model_error = String(e.message || e); console.warn(e); }
+  ready();
+}
+function loadKeywords() {
+  // the keyword index is 63 MB of JSON: parse and query it in a worker so the page never freezes
+  const src = `
+    import MiniSearch from "https://cdn.jsdelivr.net/npm/minisearch@7.2.0/+esm";
+    import stemmers from "https://cdn.jsdelivr.net/npm/snowball-stemmers@0.6.0/+esm";
+    const sv = (stemmers.newStemmer || stemmers.default.newStemmer)("swedish");
+    const processTerm = (t) => (t.length < 2 ? null : sv.stem(t.toLowerCase()));   // same as scripts/eg2/build_bm25.mjs
+    let ms = null;
+    try { ms = MiniSearch.loadJSON(await (await fetch(${JSON.stringify(DATA + "/bm25.json")})).text(), { fields: ["text"], processTerm }); postMessage({ ready: true }); }
+    catch (e) { postMessage({ ready: false, error: String(e.message || e) }); }
+    onmessage = (e) => postMessage({ ids: ms.search(e.data.query).slice(0, e.data.k).map((h) => h.id) });`;
+  const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })), { type: "module" });
+  w.onmessage = (e) => { parts.bm25 = e.data.ready === true; if (parts.bm25) bm25 = w; else { window.demo.bm25_error = e.data.error; } ready(); };
+  w.onerror = (e) => { parts.bm25 = false; window.demo.bm25_error = e.message; ready(); };
+}
+
+(async () => {
+  try {
+    [meta, rows] = await Promise.all([fetch(`${DATA}/meta.json`).then((r) => r.json()), fetch(`${DATA}/rows.json`).then((r) => r.json())]);
+  } catch (e) { status("Kunde inte ladda arkivet: " + e.message, true); return; }
+  first = new Int32Array(meta.docs.length).fill(-1);
+  for (let i = 0; i < rows.doc.length; i++) if (first[rows.doc[i]] < 0) first[rows.doc[i]] = i;
+  $("shuffle").disabled = false; shuffle();
+  loadModel(); loadKeywords();
+  for (const leg of meta.legs) await loadLeg(leg);     // one at a time: 37 MB each
+})();
+</script>
+</body>
+</html>

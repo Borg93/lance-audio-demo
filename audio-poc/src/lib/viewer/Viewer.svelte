@@ -8,9 +8,10 @@
 	 * F goes fullscreen, Escape closes, and [ / ] move to the previous or next hit.
 	 */
 	import type { Attachment } from 'svelte/attachments';
-	import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Search, X } from '@lucide/svelte';
+	import { ChevronLeft, ChevronRight, Maximize2, Minimize2, RotateCcw, Search, X } from '@lucide/svelte';
 	import type { Item } from '#lib/search/types.ts';
 	import { speakerTurns, transcriptLines } from './sidecar.ts';
+	import { formatClock } from './timeline.ts';
 	import { SidecarRead } from './sidecar-read.svelte.ts';
 	import TranscriptView from './TranscriptView.svelte';
 	import DiarizationTimeline from './DiarizationTimeline.svelte';
@@ -65,6 +66,21 @@
 
 	let tab = $state<'transcript' | 'speakers'>('transcript');
 
+	/** An archive hit is a moment of a longer recording: where it is, and what is said in it. */
+	const moment = $derived(
+		item.type === 'video' && item.startSeconds != null && item.endSeconds != null
+			? { start: item.startSeconds, end: item.endSeconds }
+			: undefined,
+	);
+	const momentText = $derived(
+		moment
+			? lines
+					.filter((l) => l.end > moment.start + 0.05 && l.start < moment.end - 0.05)
+					.map((l) => l.text)
+					.join(' ')
+			: '',
+	);
+
 	// ── the media element ──
 	let currentTime = $state(0);
 	let duration = $state(0);
@@ -84,6 +100,49 @@
 			if (el.readyState >= 1) start();
 			else el.addEventListener('loadedmetadata', start, { once: true });
 			return () => el.removeEventListener('loadedmetadata', start);
+		};
+
+	/**
+	 * A recording served as an HLS playlist (the archive's films): hls.js where the browser cannot play it itself
+	 * (Safari can), and the player opens at the moment the card shows.
+	 */
+	const isHls = $derived(item.type === 'video' && /\.m3u8(\?|$)/.test(item.src));
+	const recording =
+		(id: string): Attachment<HTMLVideoElement> =>
+		(el) => {
+			void id;
+			if (item.type !== 'video') return;
+			const at = item.startSeconds ?? 0;
+			const src = item.src;
+			let hls: { destroy(): void } | undefined;
+			let gone = false;
+			const jump = () => {
+				if (at > 0) el.currentTime = at;
+			};
+			if (!isHls || el.canPlayType('application/vnd.apple.mpegurl')) {
+				if (at > 0) el.addEventListener('loadedmetadata', jump, { once: true });
+				if (isHls) el.src = src;
+			} else {
+				void import('hls.js').then(({ default: Hls }) => {
+					if (gone) return;
+					if (!Hls.isSupported()) {
+						failed = { id, message: 'This browser cannot play the recording.' };
+						return;
+					}
+					const h = new Hls({ startPosition: at });
+					h.on(Hls.Events.ERROR, (_e, data) => {
+						if (data.fatal) failed = { id, message: 'This film could not be played.' };
+					});
+					h.loadSource(src);
+					h.attachMedia(el);
+					hls = h;
+				});
+			}
+			return () => {
+				gone = true;
+				el.removeEventListener('loadedmetadata', jump);
+				hls?.destroy();
+			};
 		};
 
 	const seekTo = (t: number) => {
@@ -178,13 +237,14 @@
 						{#if item.type === 'video'}
 							<!-- svelte-ignore a11y_media_has_caption -->
 							<video
+								{@attach recording(item.id)}
 								{@attach autoplay(item.id)}
 								bind:currentTime
 								bind:duration
 								bind:paused
 								bind:muted
 								bind:playbackRate
-								src={item.src}
+								src={isHls ? undefined : item.src}
 								poster={item.poster}
 								crossorigin="anonymous"
 								preload="auto"
@@ -235,6 +295,7 @@
 					bind:playbackRate
 					{duration}
 					{waveform}
+					mark={moment}
 					noun={item.type === 'video' ? 'film' : 'sound'}
 				/>
 			{/if}
@@ -242,6 +303,21 @@
 			{#if !isFullscreen}
 				<footer>
 					<h2>{item.title}</h2>
+					{#if moment}
+						<div class="moment">
+							<div class="moment-head">
+								<span class="mono moment-range">{formatClock(moment.start)} – {formatClock(moment.end)}</span>
+								<span class="moment-label">the moment you found</span>
+								<button class="pill" onclick={() => seekTo(moment.start)} title="Play the moment again">
+									<RotateCcw size={13} /> Replay
+								</button>
+								{#if onsimilar}<button class="pill" onclick={() => onsimilar(item)} title="Find moments like this one">
+										<Search size={13} /> More like this
+									</button>{/if}
+							</div>
+							{#if momentText}<p class="moment-text">{momentText}</p>{/if}
+						</div>
+					{/if}
 					{#if item.description && item.description !== item.title}<p>{item.description}</p>{/if}
 					{#if item.source}<a href={item.source} target="_blank" rel="noreferrer noopener">Source</a>{/if}
 				</footer>
@@ -295,8 +371,9 @@
 	@keyframes viewer-in {
 		from {
 			opacity: 0;
-			translate: 0 8px;
-			scale: 0.97;
+			translate: 0 14px;
+			scale: 0.94;
+			filter: blur(6px);
 		}
 	}
 	@keyframes scrim-in {
@@ -309,8 +386,8 @@
 		position: fixed;
 		inset: 0;
 		z-index: 30;
-		background: #050403b3;
-		backdrop-filter: blur(4px);
+		background: radial-gradient(ellipse at 50% 45%, #0a0806c7, #030201eb);
+		backdrop-filter: blur(10px) saturate(0.7);
 	}
 	.viewer {
 		position: fixed;
@@ -327,7 +404,7 @@
 			0 30px 80px #000c,
 			inset 0 1px 0 #ffffff10;
 		overflow: hidden;
-		animation: viewer-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+		animation: viewer-in 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
 	}
 	.viewer.full {
 		inset: 0;
@@ -493,11 +570,68 @@
 			border-top: 0;
 			max-height: none;
 			flex: 1;
+			/* Scroll inside the column on a short window, so the moment's text is never cut off. */
+			min-height: 0;
 		}
 	}
 	.full .body,
 	.full .left {
 		flex: 1;
+	}
+	.moment {
+		margin-top: 10px;
+		padding: 10px 12px;
+		border-radius: 10px;
+		background: #ffb45c0f;
+		box-shadow: inset 0 0 0 1px #ffb45c2e;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.moment-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 10px;
+	}
+	.moment-range {
+		color: var(--phosphor);
+		font-size: 12px;
+	}
+	.moment-label {
+		color: var(--muted, #9a927f);
+		font-size: 12px;
+		flex: 1 1 auto;
+	}
+	.moment-text {
+		margin: 0;
+		font-size: 13px;
+		line-height: 1.5;
+		display: -webkit-box;
+		-webkit-line-clamp: 5;
+		line-clamp: 5;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding: 4px 10px;
+		border-radius: 999px;
+		border: 1px solid var(--line);
+		background: #ffffff0a;
+		color: inherit;
+		font: inherit;
+		font-size: 12px;
+		cursor: pointer;
+	}
+	.pill:hover {
+		border-color: var(--phosphor);
+	}
+	.pill:focus-visible {
+		outline: 2px solid var(--phosphor);
+		outline-offset: 2px;
 	}
 	.synced {
 		display: flex;

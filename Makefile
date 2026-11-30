@@ -28,6 +28,7 @@ GPU             ?= 2
 	embed-server rerank-server embed-server-docker rerank-server-docker vllm-stop kernels-prepare embed-chunks extract-chunk-frames embed-chunk-frames speaker-turns \
 	embed-speaker-turns build-speakers cluster-speakers \
 	caption-chunk-frames embed-captions captions topics \
+	eg2-quality eg2-smoke eg2-embed eg2-export eg2-bm25 eg2-static \
 	atlas atlas-visual atlas-caption atlas-all features-all stack-up stack-down \
 	compact maintain e2e-smoke backend services-up services-down frontend frontend-build frontend-dev dev \
 	seed-annotations annotate \
@@ -448,6 +449,38 @@ features-all: embed-chunks extract-chunk-frames embed-chunk-frames speaker-turns
 # three new stages add the multimodal columns + indexes. Resumable: each
 # new stage skips already-populated rows via `WHERE … IS NULL`.
 pipeline-multimodal: pipeline embed-chunks extract-chunk-frames embed-chunk-frames compact
+
+# ─── EmbeddingGemma 2 static WebGPU demo (docs/EG2_STATIC.md) ────────────────
+# Re-embed with EG2 (own env, separate eg2_{text,clip,audio} tables — Qwen columns untouched),
+# then export plain files the browser searches with no backend.
+EG2_OUT        ?= ./web/eg2/public/data
+EG2_DIM        ?= 256
+EG2_QUANT      ?= int8
+EG2_MODALITIES ?= text,clip,audio
+EG2_MEDIA_BASE ?=                         # URL prefix for mp4s in the demo
+EG2_LIMIT_DOCS ?=
+EG2_KEEP_ONLY  ?= 1                       # 1 = skip black/silent chunks (needs eg2-quality first)
+EG2_KEEP_FLAG   = $(if $(filter 1,$(EG2_KEEP_ONLY)),--keep-only,)
+
+eg2-quality:          ## ffmpeg black/silence per chunk → $(DB)/chunk_quality.lance (CPU only).
+	uv run python scripts/eg2/detect_quality.py --db $(DB) --audio-root $(AUDIO_DIR) \
+		$(if $(EG2_LIMIT_DOCS),--limit-docs $(EG2_LIMIT_DOCS) --verbose,)
+
+eg2-smoke:            ## Load EG2 + Swedish relevance sanity check (no writes).
+	uv run --project runners/eg2 --with-editable . python -m runners.eg2.embed --db $(DB) --smoke
+
+eg2-embed:            ## EG2 text/clip/audio vectors → $(DB)/eg2_{text,clip,audio}.lance (resumable; EG2_LIMIT_DOCS=N to benchmark).
+	uv run --project runners/eg2 --with-editable . python -m runners.eg2.embed --db $(DB) \
+		--audio-root $(AUDIO_DIR) --modalities $(EG2_MODALITIES) $(EG2_KEEP_FLAG) $(if $(EG2_LIMIT_DOCS),--limit-docs $(EG2_LIMIT_DOCS),)
+
+eg2-export:           ## chunks + eg2_* → static vectors/rows/text shards in $(EG2_OUT).
+	uv run python scripts/eg2/export_static.py --db $(DB) --out $(EG2_OUT) --dim $(EG2_DIM) \
+		--quant $(EG2_QUANT) --media-base "$(EG2_MEDIA_BASE)" $(EG2_KEEP_FLAG) $(if $(EG2_LIMIT_DOCS),--limit-docs $(EG2_LIMIT_DOCS),)
+
+eg2-bm25:             ## Build the Swedish-stemmed MiniSearch index → $(EG2_OUT)/bm25.json.
+	cd scripts/eg2 && npm i --silent && node build_bm25.mjs $(abspath $(EG2_OUT))
+
+eg2-static: eg2-quality eg2-embed eg2-export eg2-bm25  ## Whole static build: embed → export → bm25.
 
 # ─── Ray Data pipeline (the distributed driver — Phase 1 of LANCE_MEDIA_MERGE) ─
 # `ratch pipeline` runs registry stages as `read_lance → map_batches(actor pool)

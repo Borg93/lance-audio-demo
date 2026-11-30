@@ -45,6 +45,13 @@ export interface VideoItem extends ItemBase {
 	duration: string;
 	/** A JSON sidecar with the transcript and the speaker turns (see `#lib/viewer/sidecar.ts`). */
 	sidecar?: string | undefined;
+	/**
+	 * An archive moment (a stretch of a longer recording): `src` is the whole recording, `preview` a short muted
+	 * clip of the moment for the card, and the viewer opens the recording at `startSeconds`.
+	 */
+	preview?: string | undefined;
+	startSeconds?: number | undefined;
+	endSeconds?: number | undefined;
 }
 
 export type Item = ImageItem | AudioItem | VideoItem;
@@ -87,7 +94,7 @@ export interface WorkerState {
 }
 
 export type WorkerRequest =
-	| { type: 'initialize'; id: string; assetBase: string }
+	| { type: 'initialize'; id: string; assetBase: string; ortBase?: string }
 	| { type: 'embed'; id: string; input: Query }
 	| { type: 'search'; id: string; values: Float32Array; limit?: number; excludedIds?: string[] }
 	| { type: 'cancel'; id: string; targetId: string };

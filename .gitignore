@@ -68,3 +68,12 @@ kg_work/
 
 # Baseline capture (LANCE_MEDIA_MERGE §5.3): JSONs are committed, the Lance DB is local-only
 baselines/*.lance/
+
+# noise review page output (frames + data.json, rebuilt by scripts/quality/build_review.py)
+review/frames/
+review/data.json
+review/clips/
+
+# eg2 static demo build artefacts
+scripts/eg2/node_modules/
+web/eg2/public/data/

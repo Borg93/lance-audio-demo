@@ -69,6 +69,12 @@
 	let seenVersion = -1;
 	let dim = 0;
 	let dirty = true;
+	/** `?fps` in the address shows the frame time and the render scale, to see how a machine copes. */
+	const showStats = typeof location !== 'undefined' && new URLSearchParams(location.search).has('fps');
+	let stats = $state('measuring…');
+	let statsAt = 0;
+	/** When the camera last moved, so films are only started once the view rests. */
+	let lastMoveAt = 0;
 	let hoverId: string | null = null;
 	/** The wall before the latest result set; it is pushed out while the new one flies in. */
 	let leaving: Layout | null = null;
@@ -96,13 +102,26 @@
 		let l = looks.get(item.id);
 		if (!l) {
 			l = {
-				style: hash01(item.id + '#tv') < 0.8 ? 0 : 1,
+				style: hash01(item.id + '#tv') < 0.62 ? 0 : 1,
 				material: Math.floor(hash01(item.id + '#m') * MATERIALS),
 				seed: hash01(item.id),
 			};
 			looks.set(item.id, l);
 		}
 		return l;
+	}
+	/**
+	 * Sets of different widths on a gapless grid: neighbours share their two slots unevenly. The wall between a pair
+	 * moves left or right by up to WIDTH_SWING, so one set is wider and the other narrower by the same amount, and
+	 * rows stay packed edge to edge. Pairs start on even columns in even rows and odd columns in odd rows, so the
+	 * seams do not line up down the wall. Returns the set's width and how far its centre moves.
+	 */
+	const WIDTH_SWING = 56;
+	function cellWidth(gx: number, gy: number): { w: number; shift: number } {
+		const odd = gy & 1;
+		const left = Math.floor((gx - odd) / 2) * 2 + odd;
+		const swing = (cellHash(left, gy, 7) - 0.5) * 2 * WIDTH_SWING;
+		return { w: gx === left ? CARD_W + swing : CARD_W - swing, shift: swing / 2 };
 	}
 	/** A grid cell's hand-stacked offset and tilt, from an integer hash (no strings per frame). */
 	function cellHash(gx: number, gy: number, salt: number): number {
@@ -228,7 +247,8 @@
 					const slot = slotAt(from, gx, gy);
 					if (!slot) continue;
 					// Hand-stacked: each set sits a little off and a little askew, the same way every time.
-					let dx = (gx * PITCH_X + (cellHash(gx, gy, 1) - 0.5) * 10 - nav.x) * s;
+					const cell = cellWidth(gx, gy);
+					let dx = (gx * PITCH_X + cell.shift - nav.x) * s;
 					let dy = (gy * PITCH_Y - nav.y) * s;
 					if (Math.abs(dx) > cam.radius * 1.3 || Math.abs(dy) > cam.radius * 1.1) continue;
 					let ox = 0;
@@ -268,14 +288,15 @@
 					c.x = sp.position[0];
 					c.y = sp.position[1];
 					c.z = sp.position[2] + oz;
-					c.w = CARD_W * s * scale;
+					const look = lookOf(slot.item);
+					c.w = cell.w * s * scale;
 					c.h = CARD_H * s * scale;
 					c.q = quatMul(sp.q, [0, 0, Math.sin(tiltA / 2), Math.cos(tiltA / 2)]);
 					c.opacity = opacity * fade;
 					c.hover = mode === 'enter' && hoverId === slot.item.id ? 1 : 0;
 					c.sphereRadius = 0;
-					const look = lookOf(slot.item);
-					c.style = look.style;
+					// A narrow cabinet has no room for a side panel: it is a console, tube in the middle.
+					c.style = cell.w < CARD_W - 24 ? 1 : look.style;
 					c.material = look.material;
 					c.seed = look.seed;
 					c.dispersion = slot.item.type === 'audio' ? 0.12 : 1;
@@ -330,7 +351,7 @@
 		}
 		if (media) {
 			media.liveLimit = paused ? 0 : LIVE_LIMIT;
-			if (media.frame(wanted)) dirty = true;
+			if (media.frame(wanted, now - lastMoveAt > 180)) dirty = true;
 			for (const d of order) {
 				d.card.layer = media.layerOf(d.slot.item);
 				d.card.live = media.isLive(d.slot.item) ? 1 : 0;
@@ -623,6 +644,7 @@
 				}
 				advanceFocus(now);
 				const moving = nav.step(now, reducedMotion);
+				if (moving) lastMoveAt = now;
 				const dimTarget = paused ? 1 : 0;
 				const dimming = Math.abs(dim - dimTarget) > 0.002;
 				dim += (dimTarget - dim) * 0.18;
@@ -631,7 +653,8 @@
 					dimming ||
 					now - enteredAt < ENTRANCE_MS ||
 					(focus !== null && (focus.dir === 'out' || !focus.opened));
-				const cadence = media?.anyLive ? 1000 / 30 : IDLE_MS;
+				// With films playing the wall redraws at their rate (the preview clips run at 12 frames a second).
+				const cadence = media?.anyLive ? 1000 / 15 : IDLE_MS;
 				if (!busy && !dirty && now - lastDraw < cadence) {
 					lastNow = now;
 					return;
@@ -645,12 +668,13 @@
 				lastDraw = now;
 				if (busy && dt > 0 && dt < 100) {
 					ema = ema * 0.9 + dt * 0.1;
-					if (ema > 21) slowFrames++;
+					if (ema > 19.5) slowFrames++;
 					else slowFrames = 0;
 					if (ema < 15) fastFrames++;
 					else fastFrames = 0;
-					if (slowFrames > 20 && scale > 0.6) {
-						scale = Math.max(0.6, scale * 0.85);
+					// A slow GPU gets a smaller picture quickly: a few slow frames in a row are enough.
+					if (slowFrames > 8 && scale > 0.5) {
+						scale = Math.max(0.5, scale * 0.8);
 						slowFrames = 0;
 						fit();
 					} else if (fastFrames > 240 && scale < maxScale) {
@@ -658,6 +682,10 @@
 						fastFrames = 0;
 						fit();
 					}
+				}
+				if (showStats && now - statsAt > 250) {
+					statsAt = now;
+					stats = `${Math.round(1000 / Math.max(1, ema))} fps moving · ${ema.toFixed(1)} ms · scale ${scale.toFixed(2)} of ${maxScale.toFixed(2)} · ${drawnCount} sets · ${media?.playing ?? 0} playing`;
 				}
 				if (import.meta.env.DEV) {
 					// e2e: read the canvas back in the same task as the draw (screenshots cannot see WebGPU canvases).
@@ -702,6 +730,7 @@
 	{onwheel}
 >
 	<canvas {@attach wall}></canvas>
+	{#if showStats}<div class="stats mono">{stats}</div>{/if}
 	{#if failure}
 		<div class="failure"><p>{failure}</p></div>
 	{/if}
@@ -715,6 +744,18 @@
 </div>
 
 <style>
+	.stats {
+		position: absolute;
+		left: 12px;
+		bottom: 12px;
+		z-index: 5;
+		padding: 4px 8px;
+		border-radius: 6px;
+		background: #000a;
+		color: #8dffb4;
+		font-size: 11px;
+		pointer-events: none;
+	}
 	.field {
 		position: absolute;
 		inset: 0;

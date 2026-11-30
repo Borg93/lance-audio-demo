@@ -1,0 +1,2 @@
+{ "name": "eg2-bm25", "private": true, "type": "module",
+  "dependencies": { "minisearch": "^7.1.0", "snowball-stemmers": "^0.6.0" } }

@@ -128,3 +128,56 @@ export function topK(
 	}
 	return heap.sort((a, b) => b.score - a.score || a.index - b.index);
 }
+
+/** One int8 vector set over the items: row-major values and the factor that restores each row's unit length. */
+export interface Leg {
+	name: string;
+	values: Int8Array;
+	scale: Float32Array;
+}
+
+/** The first `dims` values of `v`, renormalised (EmbeddingGemma 2 vectors can be cut short: Matryoshka). */
+export function truncate(v: Float32Array, dims: number): Float32Array {
+	if (v.length < dims) throw new Error(`Gemma embeddings must contain at least ${dims} values.`);
+	return normalize(v.slice(0, dims), dims);
+}
+
+/**
+ * The best `limit` items for `query` when every item has several vectors (its words, its picture, its sound): an
+ * item's score is its best leg, so a text query finds it by what is said and a dropped picture by what is shown.
+ * The sound leg gets the Space's audio calibration.
+ */
+export function topKLegs(
+	query: Float32Array,
+	legs: readonly Leg[],
+	dims: number,
+	floor: number,
+	limit = MAX_LIMIT,
+	excluded: Set<number> = new Set(),
+): Ranked[] {
+	if (query.length !== dims) throw new Error(`Gemma embeddings must contain ${dims} values.`);
+	const first = legs[0];
+	if (!first) throw new Error('The archive has no vectors.');
+	const rows = first.scale.length;
+	const best = new Float32Array(rows).fill(-2);
+	const raw = new Float32Array(rows).fill(-2);
+	for (const leg of legs) {
+		if (leg.values.length !== rows * dims) throw new Error(`The ${leg.name} vectors do not match the archive.`);
+		const modality: Modality = leg.name === 'audio' ? 'audio' : 'video';
+		const v = leg.values;
+		for (let r = 0, o = 0; r < rows; r++, o += dims) {
+			let dot = 0;
+			for (let i = 0; i < dims; i++) dot += query[i]! * v[o + i]!;
+			const similarity = Math.max(-1, Math.min(1, dot * leg.scale[r]!));
+			const score = calibrate(similarity, modality);
+			if (score > best[r]!) {
+				best[r] = score;
+				raw[r] = similarity;
+			}
+		}
+	}
+	const out: Ranked[] = [];
+	for (let r = 0; r < rows; r++)
+		if (best[r]! >= floor && !excluded.has(r)) out.push({ index: r, score: best[r]!, similarity: raw[r]! });
+	return out.sort((a, b) => b.score - a.score || a.index - b.index).slice(0, limit);
+}

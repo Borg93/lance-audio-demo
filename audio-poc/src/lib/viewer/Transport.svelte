@@ -13,6 +13,7 @@
 		muted = $bindable(false),
 		playbackRate = $bindable(1),
 		waveform,
+		mark,
 		noun = 'recording',
 	}: {
 		currentTime?: number | undefined;
@@ -23,7 +24,16 @@
 		/** Peak values in [0, 1] across the recording, drawn under the scrubber. */
 		waveform?: readonly number[] | undefined;
 		noun?: string | undefined;
+		/** A stretch to point out on the scrubber (the moment a search hit is about), in seconds. */
+		mark?: { start: number; end: number } | undefined;
 	} = $props();
+
+	const markStyle = $derived.by(() => {
+		if (!mark || !known) return null;
+		const left = Math.max(0, Math.min(1, mark.start / duration));
+		const width = Math.max(0.004, Math.min(1 - left, (mark.end - mark.start) / duration));
+		return { left: `${left * 100}%`, width: `${width * 100}%` };
+	});
 
 	const known = $derived(Number.isFinite(duration) && duration > 0);
 	const frac = $derived(known ? Math.min(1, currentTime / duration) : 0);
@@ -94,6 +104,7 @@
 		{:else}
 			<div class="track"><div class="fill" style:width="{frac * 100}%"></div></div>
 		{/if}
+		{#if markStyle}<div class="mark" style:left={markStyle.left} style:width={markStyle.width}></div>{/if}
 		<div class="head" style:left="{frac * 100}%"></div>
 	</div>
 
@@ -163,6 +174,16 @@
 		height: 4px;
 		border-radius: 2px;
 		background: #ffffff14;
+	}
+	.mark {
+		position: absolute;
+		top: 9px;
+		height: 12px;
+		min-width: 4px;
+		border-radius: 3px;
+		background: #ffb45c40;
+		box-shadow: inset 0 0 0 1px #ffb45c99;
+		pointer-events: none;
 	}
 	.fill {
 		height: 100%;

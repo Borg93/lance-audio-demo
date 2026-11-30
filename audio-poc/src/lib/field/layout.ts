@@ -57,9 +57,19 @@ export function browseLayout(items: readonly Item[], key: (item: Item) => number
 /** Results: rank 0 in the centre slot, then the nearest free slots outward (by distance, then angle). */
 export function resultLayout(hits: readonly { item: Item; score: number }[]): Layout {
 	const n = Math.max(1, hits.length);
-	const side = Math.max(1, Math.ceil(Math.sqrt(n)));
-	const cols = side;
-	const rows = Math.max(1, Math.ceil(n / cols));
+	// The tile repeats across the wall, so every slot of it must hold a hit: an empty slot would come back as a
+	// regular pattern of dark sets. Take the near-square tile that fits the most hits (60 hits: 10 by 6) and leave
+	// out the few weakest that do not fill a row.
+	const root = Math.sqrt(n);
+	let cols = 1;
+	let rows = 1;
+	for (let c = Math.max(1, Math.floor(root)); c <= Math.ceil(root) + 2; c++) {
+		const r = Math.floor(n / c);
+		if (r >= 1 && c * r > cols * rows) {
+			cols = c;
+			rows = r;
+		}
+	}
 	const oc = Math.floor(cols / 2);
 	const or = Math.floor(rows / 2);
 	const cells: { c: number; r: number; d: number; a: number }[] = [];

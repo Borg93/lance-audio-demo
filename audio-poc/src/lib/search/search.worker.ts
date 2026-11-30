@@ -28,7 +28,7 @@ import type {
 	WorkerResponse,
 	WorkerState,
 } from './types';
-import { decodeFloat16, normalize, normalizeRows, topK } from './vectors';
+import { decodeFloat16, normalize, normalizeRows, topK, topKLegs, truncate, type Leg } from './vectors';
 
 export const MODEL_ID = 'onnx-community/embeddinggemma-2-ONNX';
 /** The prompt EmbeddingGemma 2 expects in front of a search query. */
@@ -50,6 +50,8 @@ interface Index {
 	modalities: Modality[];
 	embeddings: Float32Array;
 	rowOf: Map<string, number>;
+	/** An archive export: int8 vector sets over the same rows, instead of `embeddings`. */
+	archive?: { dims: number; legs: Leg[]; floor: number } | undefined;
 }
 
 let assetBase = '';
@@ -58,6 +60,8 @@ let encoder: Promise<{ processor: Processor; model: Model }> | undefined;
 let queue: Promise<unknown> = Promise.resolve();
 let itemCount: number | undefined;
 let backend: Backend = 'webgpu';
+/** Set once the model has warmed up, so a later index message does not hide that it is ready. */
+let modelReady = false;
 
 /** WebGPU when the browser has a hardware adapter; a software fallback (SwiftShader) is slower than WASM. */
 async function pickBackend(): Promise<Backend> {
@@ -145,6 +149,37 @@ function loadIndex(): Promise<Index> {
 	index ??= (async () => {
 		if (!assetBase) throw new Error('Initialize Embedding Gemma 2 before searching.');
 		const collection = await loadCollection(assetBase);
+		if (collection.archive) {
+			const { dimensions: dims, legs: names, scoreFloor: floor } = collection.archive;
+			const n = collection.items.length;
+			const bytes = async (name: string, size: number) => {
+				const res = await fetch(new URL(name, assetBase));
+				if (!res.ok) throw new Error(`Archive index unavailable: ${name} (${res.status}).`);
+				const buf = await res.arrayBuffer();
+				if (buf.byteLength !== size) throw new Error(`The ${name} index does not match its manifest.`);
+				return buf;
+			};
+			// The vector sets download together (tens of megabytes each), so the wall is searchable sooner.
+			if (!modelReady) state('loading', 'Loading the archive');
+			const legs: Leg[] = await Promise.all(
+				names.map(async (name) => {
+					const [values, scale] = await Promise.all([
+						bytes(`${name}.i8`, n * dims),
+						bytes(`${name}.scale.f32`, n * 4),
+					]);
+					return { name, values: new Int8Array(values), scale: new Float32Array(scale) };
+				}),
+			);
+			itemCount = n;
+			if (modelReady) state('ready', 'Embedding Gemma 2 ready');
+			return {
+				items: collection.items,
+				modalities: collection.items.map((x) => x.type),
+				embeddings: new Float32Array(0),
+				rowOf: new Map(collection.items.map((x, i) => [x.id, i])),
+				archive: { dims, legs, floor },
+			};
+		}
 		const parts = await Promise.all(collection.indexes.map((x) => readIndex(x.filename, x.count)));
 		const embeddings = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
 		let offset = 0;
@@ -188,6 +223,7 @@ function loadModel(): Promise<{ processor: Processor; model: Model }> {
 			await model.dispose().catch(() => undefined);
 			throw e;
 		}
+		modelReady = true;
 		state('ready', 'Embedding Gemma 2 ready');
 		return { processor, model };
 	})().catch((e) => {
@@ -252,6 +288,14 @@ async function embed(input: Query, job: Job): Promise<EmbedResult> {
 		const t0 = performance.now();
 		const row = e.rowOf.get(input.itemId);
 		if (row == null) throw new Error('This item is not in the local Gemma index.');
+		if (e.archive) {
+			// The stored vector of the item's first leg (its words), back at unit length.
+			const { dims, legs } = e.archive;
+			const leg = legs[0]!;
+			const values = new Float32Array(dims);
+			for (let i = 0; i < dims; i++) values[i] = leg.values[row * dims + i]! * leg.scale[row]!;
+			return { values: normalize(values, dims), elapsedMs: performance.now() - t0 };
+		}
 		return {
 			values: e.embeddings.slice(row * DIMENSIONS, (row + 1) * DIMENSIONS),
 			elapsedMs: performance.now() - t0,
@@ -279,7 +323,7 @@ async function embed(input: Query, job: Job): Promise<EmbedResult> {
 async function handle(msg: WorkerRequest, job: Job) {
 	try {
 		if (msg.type === 'initialize') {
-			configure(msg.assetBase, new URL('../ort/', msg.assetBase).href);
+			configure(msg.assetBase, msg.ortBase ?? new URL('../ort/', msg.assetBase).href);
 			// The model loads in the background; the index alone answers searches with stored embeddings.
 			void loadModel().catch(() => undefined);
 			const e = await loadIndex();
@@ -290,9 +334,11 @@ async function handle(msg: WorkerRequest, job: Job) {
 			succeed(job, result, [result.values.buffer]);
 		} else if (msg.type === 'search') {
 			if (!(msg.values instanceof Float32Array)) throw new Error('Search requires a Gemma embedding.');
-			const query = normalize(new Float32Array(msg.values), DIMENSIONS);
 			const e = await loadIndex();
 			checkCancelled(job);
+			const query = e.archive
+				? truncate(new Float32Array(msg.values), e.archive.dims)
+				: normalize(new Float32Array(msg.values), DIMENSIONS);
 			const t0 = performance.now();
 			const excluded = new Set<number>();
 			for (const id of msg.excludedIds ?? []) {
@@ -300,7 +346,10 @@ async function handle(msg: WorkerRequest, job: Job) {
 				if (row != null) excluded.add(row);
 			}
 			const result: SearchResult = {
-				results: topK(query, e.embeddings, e.modalities, DIMENSIONS, msg.limit ?? 60, excluded).map((r) => ({
+				results: (e.archive
+					? topKLegs(query, e.archive.legs, e.archive.dims, e.archive.floor, msg.limit ?? 60, excluded)
+					: topK(query, e.embeddings, e.modalities, DIMENSIONS, msg.limit ?? 60, excluded)
+				).map((r) => ({
 					id: e.items[r.index]!.id,
 					score: r.score,
 					similarity: r.similarity,

@@ -67,8 +67,8 @@ export class SearchClient {
 	}
 
 	/** Load the model and the index; `assetBase` is the absolute URL of the data folder, ending in `/`. */
-	initialize(assetBase: string): Promise<InitializeResult> {
-		return this.#request({ type: 'initialize', assetBase } as WorkerRequest);
+	initialize(assetBase: string, ortBase?: string): Promise<InitializeResult> {
+		return this.#request({ type: 'initialize', assetBase, ortBase } as WorkerRequest);
 	}
 
 	embed(input: Query, signal?: AbortSignal): Promise<EmbedResult> {

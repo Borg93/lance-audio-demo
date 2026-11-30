@@ -80,7 +80,12 @@ export interface FieldRenderer {
 	readonly root: TgpuRoot;
 	resize(width: number, height: number): void;
 	/** Upload a 4:3 picture (LAYER_W × LAYER_H) into a layer. */
-	upload(layer: number, source: ImageBitmap | OffscreenCanvas | HTMLCanvasElement): void;
+	upload(
+		layer: number,
+		source: ImageBitmap | OffscreenCanvas | HTMLCanvasElement | HTMLVideoElement,
+		/** Top-left corner of the LAYER_W × LAYER_H window to copy out of a larger source. */
+		origin?: readonly [number, number],
+	): void;
 	render(
 		cards: readonly CardInstance[],
 		count: number,
@@ -372,7 +377,14 @@ export async function createFieldRenderer(
 				const grainCell = std.floor(su * d.vec2f(LAYER_W * 0.5, LAYER_H * 0.5));
 				const tick = std.floor(time * 24);
 				const snow = hash21(grainCell + d.vec2f(tick * 7.13, tick * 3.71) + seed * 91.7);
-				let picture = d.vec3f(snow * snow * 0.3 + 0.015);
+				// A set with no picture yet: a dim, resting tube. Coarse, low-contrast static that changes a few times a
+				// second, easy on the eyes when most of the wall is waiting for its pictures.
+				const restCell = std.floor(su * d.vec2f(LAYER_W * 0.11, LAYER_H * 0.11));
+				const restTick = std.floor(time * 5);
+				const rest = hash21(restCell + d.vec2f(restTick * 5.31, restTick * 2.17) + seed * 37.3);
+				// Darker still, with a faint tint of the glass: some tubes rest a little blue-green, some a little amber.
+				const glassTint = std.mix(d.vec3f(0.7, 1.0, 1.05), d.vec3f(1.1, 0.95, 0.7), std.fract(seed * 7.31));
+				let picture = glassTint * (0.014 + rest * 0.026);
 				if (layer !== 0) {
 					picture = d.vec3f(
 						pictureAt(su + red.xy * (toUv / std.max(std.abs(red.z), 0.05)), layer).x,
@@ -385,7 +397,14 @@ export async function createFieldRenderer(
 				const scan = 1 - scanAmount * (0.5 + 0.5 * std.cos(linePhase * 6.2831853));
 				const vignette = 1 - 0.55 * std.pow(std.min(std.length(cc) * 0.72, 1), 3);
 				const hum = 1 + 0.035 * std.sin((su.y - time * 0.11) * 9.42);
-				const flicker = 1 + 0.01 * std.sin(time * 57 + seed * 40);
+				// A few sets (about one in thirty) have a loose connection: now and then, for a second or so, the picture
+				// dips and shivers and a dark band rolls up the tube. The rest only breathe, as before.
+				const faulty = std.step(0.966, std.fract(seed * 13.37));
+				const spell = std.step(0.8, hash21(d.vec2f(std.floor(time * 0.6 + seed * 31), seed * 17)));
+				const fault = faulty * spell;
+				const shiver = 0.2 + 0.16 * std.sin(time * 43 + seed * 9) + 0.08 * std.sin(time * 97);
+				const rollBand = std.smoothstep(0.16, 0, std.abs(std.fract(su.y + time * 0.8 + seed) - 0.5));
+				const flicker = (1 + 0.01 * std.sin(time * 57 + seed * 40) - fault * shiver) * (1 - fault * 0.45 * rollBand);
 				const luma = std.dot(picture, d.vec3f(0.2126, 0.7152, 0.0722));
 				tube = std.mix(d.vec3f(luma), picture, 0.82) * d.vec3f(1.05, 1.0, 0.88);
 				tube = tube * scan * vignette * hum * flicker * (1.1 + 0.1 * card.info.w);
@@ -460,10 +479,10 @@ export async function createFieldRenderer(
 			canvas.width = Math.max(1, Math.round(width));
 			canvas.height = Math.max(1, Math.round(height));
 		},
-		upload(layer, source) {
+		upload(layer, source, origin) {
 			if (layer <= 0 || layer >= LAYERS) return;
 			root.device.queue.copyExternalImageToTexture(
-				{ source },
+				origin ? { source, origin: [origin[0], origin[1]] } : { source },
 				{ texture: picturesGpu, origin: [0, 0, layer] },
 				[LAYER_W, LAYER_H, 1],
 			);

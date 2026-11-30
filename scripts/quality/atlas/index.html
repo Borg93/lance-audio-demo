@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Noise Atlas</title>
+<style>
+  /* Three views under one header: the map (points + side panel), dead air (cards), videos (rows). One player dialog. */
+  :root {
+    --bg: #0f1114; --panel: #171a1f; --panel2: #1e2228; --ink: #e6e8eb; --muted: #8d949e; --line: #2a2f37;
+    --accent: #6ea8fe; --prune: #e5533d; --picture: #e3a72f; --keep: #45b36b; --sel: #ffe14d; --similar: #40d9f2;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header strong { font-size: 14px; }
+  label { color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  select, button, input[type="search"] { font: inherit; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #0b1220; border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .tabs { display: flex; }
+  .tabs button { border-radius: 0; margin-left: -1px; }
+  .tabs button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; } .tabs button:last-child { border-radius: 0 6px 6px 0; }
+  #gstatus { color: var(--muted); font-size: 12px; min-width: 0; }
+  #totals { margin-left: auto; font: 12px var(--mono); color: var(--muted); display: flex; gap: 12px; flex-wrap: wrap; }
+  #totals b { color: var(--ink); font-weight: 500; }
+  #views { min-height: 0; display: grid; }
+  .view { min-height: 0; min-width: 0; }
+  .meta { font: 11px var(--mono); color: var(--muted); }
+  .cap { color: var(--muted); font-style: italic; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+  .thumb, .sprite { background-color: #000; border-radius: 3px; flex: none; display: block; }
+  .sprite { background-repeat: no-repeat; }
+  .prune { border-color: var(--prune); } .picture { border-color: var(--picture); } .keep { border-color: var(--keep); }
+
+  /* map view */
+  #mapView { display: grid; grid-template-columns: minmax(0, 1fr) 420px; }
+  #mapWrap { position: relative; min-width: 0; min-height: 0; overflow: hidden; cursor: grab; }
+  #mapWrap.lasso { cursor: crosshair; } #mapWrap.dragging { cursor: grabbing; }
+  #gl, #ov { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #hint { position: absolute; left: 10px; bottom: 10px; background: rgba(15,17,20,.85); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; color: var(--muted); font-size: 12px; max-width: 70%; }
+  #legend { position: absolute; left: 10px; top: 10px; background: rgba(15,17,20,.85); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+  #legend span { display: flex; gap: 6px; align-items: center; }
+  #tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; width: 300px; box-shadow: 0 6px 24px rgba(0,0,0,.5); font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
+  #loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); background: var(--bg); }
+  /* side panel: one pane at a time; its header and buttons stay put, only the list inside scrolls */
+  aside { border-left: 1px solid var(--line); background: var(--panel); min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .sideTabs { padding: 8px 12px; border-bottom: 1px solid var(--line); } .sideTabs button { flex: 1 1 0; }
+  aside section { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .paneScroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  #ruleBox { overflow-y: auto; }
+  aside h2 { font-size: 13px; margin: 0; font-weight: 600; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .acts button { flex: 1 1 0; min-width: 0; padding: 7px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bars { display: grid; grid-template-columns: 112px 1fr 42px; gap: 3px 8px; align-items: center; font-size: 12px; }
+  .bar { height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, 80px); gap: 4px; }
+  .grid .thumb { cursor: pointer; outline-offset: -2px; }
+  .grid .l1 { outline: 2px solid var(--prune); } .grid .l2 { outline: 2px solid var(--picture); } .grid .l3 { outline: 2px solid var(--keep); }
+  #simBox { border: 1px solid var(--similar); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  #simBox input[type="range"], #ruleBox input[type="range"] { flex: 1 1 auto; min-width: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { font: 11px var(--mono); padding: 2px 6px; border-radius: 999px; }
+  #ruleBox label { justify-content: space-between; }
+  #ruleBox label span:first-child { flex: 0 0 122px; } #ruleBox output { flex: 0 0 38px; text-align: right; font: 11px var(--mono); color: var(--ink); }
+  #ruleBox input[type="search"] { width: 100%; }
+  #clusters { display: flex; flex-direction: column; gap: 2px; }
+  .cl { display: grid; grid-template-columns: 12px 1fr auto; gap: 4px 8px; align-items: center; padding: 6px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+  .cl:hover { background: var(--panel2); } .cl.on { border-color: var(--sel); }
+  .cl .nums { font: 11px var(--mono); color: var(--muted); text-align: right; }
+  .cl .thumbs { grid-column: 1 / -1; display: flex; gap: 3px; overflow: hidden; }
+
+  /* dead air + videos */
+  #gapsView, #videosView, #reviewView { display: grid; grid-template-rows: auto 1fr; }
+  #rgGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(372px, 1fr)); gap: 10px; }
+  .rgtext { grid-column: 1 / -1; font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.8em; }
+  .gap.l-picture { background: #2a2312; } .gap.l-picture:not(.sel) { border-color: var(--picture); }
+  .rg .gplay { grid-row: auto; align-self: end; }
+  .rgstack { grid-column: 1 / -1; font: 600 12px var(--mono); color: var(--sel); }
+  .stack { position: relative; cursor: pointer; line-height: 0; }
+  .stack .badge { position: absolute; right: 2px; bottom: 2px; background: rgba(0,0,0,.78); color: var(--sel); font: 600 11px/1.3 var(--mono); padding: 0 4px; border-radius: 3px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .toolbar .count { font: 12px var(--mono); color: var(--ink); }
+  .scroll { overflow-y: auto; min-height: 0; padding: 12px; }
+  #gapsGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(372px, 1fr)); gap: 10px; }
+  .gap { background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 6px; display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; cursor: pointer; min-width: 0; }
+  .gap.sel { border-color: var(--sel); } .gap.l-prune { background: #2a1714; } .gap.l-keep { background: #14251a; }
+  .gap.l-prune:not(.sel) { border-color: var(--prune); } .gap.l-keep:not(.sel) { border-color: var(--keep); }
+  .gframes { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+  .gframes img { width: 100%; height: auto; aspect-ratio: 5 / 4; background: #000; border-radius: 3px; display: block; object-fit: cover; }
+  .gtitle { grid-column: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .gap .meta { grid-column: 1; min-width: 0; }
+  .gplay { grid-column: 2; grid-row: 2 / span 3; align-self: center; }
+  .more { margin: 14px auto; display: block; }
+  #vidLegend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); flex-basis: 100%; }
+  #vidLegend span { display: flex; gap: 5px; align-items: center; }
+  .vhead, .vrow { display: grid; grid-template-columns: 180px minmax(0, 1fr) 70px 70px 60px 60px auto 124px; gap: 10px; align-items: center; padding: 5px 8px; }
+  .vhead { font: 11px var(--mono); color: var(--muted); position: sticky; top: -12px; background: var(--bg); z-index: 1; border-bottom: 1px solid var(--line); }
+  .vrow { border-bottom: 1px solid var(--line); } .vrow:hover { background: var(--panel); }
+  .vrow.l-prune { box-shadow: inset 3px 0 var(--prune); } .vrow.l-picture { box-shadow: inset 3px 0 var(--picture); } .vrow.l-keep { box-shadow: inset 3px 0 var(--keep); }
+  .vtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vnum { font: 12px var(--mono); text-align: right; }
+  .vstrip { width: 180px; height: 12px; border-radius: 2px; display: block; }
+
+  /* player */
+  dialog { width: min(980px, calc(100vw - 32px)); max-height: calc(100vh - 24px); background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 0; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog video { width: 100%; display: block; background: #000; max-height: 46vh; }
+  .dbody { padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+  #tlWrap { display: flex; flex-direction: column; gap: 3px; }
+  #tlOver { width: 100%; height: 40px; display: block; cursor: pointer; border-radius: 3px; }
+  #tlDetail { width: 100%; height: 66px; display: block; cursor: crosshair; border-radius: 3px; touch-action: none; }
+  .tlkey { display: flex; flex-wrap: wrap; gap: 3px 12px; font-size: 11px; color: var(--muted); }
+  .tlkey span { display: flex; gap: 5px; align-items: center; } .tlkey .sw { border-radius: 2px; }
+  #tlRange { border: 1px solid var(--sel); border-radius: 6px; padding: 5px 8px; }
+  kbd { font: 11px var(--mono); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <strong>Noise atlas</strong>
+    <div class="tabs" role="group" aria-label="View">
+      <button data-view="map" aria-pressed="true" title="Every transcribed chunk as a point, grouped by how its frame looks">Map</button>
+      <button data-view="review" id="tabReview" aria-pressed="false" title="Chunks flagged as junk, as a grid of cards you can label in bulk">Flagged chunks</button>
+      <button data-view="gaps" id="tabGaps" aria-pressed="false" title="Runs of 2 minutes or more with no real speech: the only thing proposed for cutting out of the videos">Dead runs, 2 min+</button>
+      <button data-view="videos" id="tabVideos" aria-pressed="false" title="One row per video, including the ones never transcribed">Videos</button>
+    </div>
+    <label class="mapOnly">Map <select id="mapSel"><option value="img">Frames (image embedding)</option><option value="cap">Captions</option><option value="txt">Transcript text</option></select></label>
+    <label class="mapOnly">Colour <select id="colorSel"></select></label>
+    <label class="mapOnly"><input type="checkbox" id="thumbsChk" checked> thumbnails</label>
+    <button class="mapOnly" id="lassoBtn" aria-pressed="false" title="Draw around points to select them (L). Shift adds, Alt removes.">Lasso (L)</button>
+    <button id="undoBtn" disabled title="Undo the last label change">Undo</button>
+    <span id="gstatus" role="status"></span>
+    <div id="totals"></div>
+  </header>
+  <div id="views">
+    <main id="mapView" class="view">
+      <div id="mapWrap">
+        <canvas id="gl"></canvas><canvas id="ov"></canvas>
+        <div id="legend"></div>
+        <div id="hint">Scroll to zoom · drag to pan · L = lasso · click a point to select · double-click to play · C on a point = select its cluster</div>
+        <div id="tip" hidden></div>
+        <div id="loading">Loading points…</div>
+      </div>
+      <aside>
+        <div class="tabs sideTabs" role="group" aria-label="Side panel">
+          <button data-pane="clPane" aria-pressed="true" title="Groups of similar-looking frames, noisiest first">Clusters</button>
+          <button data-pane="selBox" aria-pressed="false" id="sideSelTab" title="What is selected on the map, and what to do with it">Selection</button>
+          <button data-pane="ruleBox" aria-pressed="false" title="Select chunks by flags and measurements">Select by rule</button>
+        </div>
+        <section id="selBox" class="pane" hidden>
+          <h2><span>Selection</span><span class="meta" id="selCount">nothing selected</span></h2>
+          <div id="selBody" class="meta"></div>
+          <div class="row acts">
+            <button class="prune" id="bPrune" disabled title="Cut these time ranges out of the videos (and their Lance rows)">Prune</button>
+            <button class="picture" id="bPicture" disabled title="Keep audio + transcript, drop the picture (frames, frame embeddings)">Picture only</button>
+            <button class="keep" id="bKeep" disabled title="Confirmed good">Keep</button>
+            <button id="bClear" disabled title="Remove labels">Clear</button>
+          </div>
+          <button id="bSimilar" disabled title="Find chunks whose frame looks like the selected ones, in every video">Find similar frames…</button>
+          <div class="paneScroll">
+          <div id="simBox" hidden>
+            <label><span>Similarity ≥</span><input type="range" id="simThr" min="0.7" max="0.995" step="0.005" value="0.9"><output id="simThrV"></output></label>
+            <div class="meta" id="simCount"></div>
+            <div class="meta">Most similar</div><div class="grid" id="simTop"></div>
+            <div class="meta">Least similar that would still be added: check these</div><div class="grid" id="simEdge"></div>
+            <div class="row"><button id="simAdd"></button><button id="simClose">Cancel</button></div>
+          </div>
+          <div class="grid" id="selGrid"></div>
+          </div>
+        </section>
+        <section id="ruleBox" class="pane" hidden>
+          <h2><span>Select by rule</span><span class="meta" id="ruleCount"></span></h2>
+          <div class="chips" id="ruleFlags" role="group" aria-label="Flags (any of)"></div>
+          <label><span>Black picture ≥</span><input type="range" id="rBlack" min="0" max="100" step="5" value="0"><output id="rBlackV"></output></label>
+          <label><span>Still picture ≥</span><input type="range" id="rStill" min="0" max="100" step="5" value="0"><output id="rStillV"></output></label>
+          <label><span>Below −60 dB ≥</span><input type="range" id="rSilent" min="0" max="100" step="5" value="0"><output id="rSilentV"></output></label>
+          <label><span>Words per second ≤</span><input type="range" id="rWps" min="0" max="4" step="0.1" value="4"><output id="rWpsV"></output></label>
+          <label><span>Alignment score ≤</span><input type="range" id="rAlign" min="0" max="1" step="0.05" value="1"><output id="rAlignV"></output></label>
+          <input type="search" id="rTitle" placeholder="Video title or file contains… (e.g. ljudupptagning)" aria-label="Video title or file contains">
+          <div class="row"><label><input type="checkbox" id="rUnlabelled"> only unlabelled</label><label><input type="checkbox" id="rWithin"> only within the selection</label></div>
+          <div class="row"><button id="rSelect">Select matches</button><button id="rAdd">Add to selection</button><button id="rReset">Reset</button></div>
+          <div class="meta">Black, still and level are measured over the chunk's whole span and only exist for measured videos. Below −60 dB is not the same as no speech: some recordings are just very quiet, so combine it with words per second or the alignment score.</div>
+        </section>
+        <section id="clPane" class="pane">
+          <h2><span>Clusters</span>
+            <select id="clSort" aria-label="Sort clusters"><option value="noise">noisiest first</option><option value="silent">quietest (measured)</option><option value="size">largest first</option><option value="unlabeled">most unlabelled</option></select></h2>
+          <div class="meta">Click a cluster to select all its chunks. It then opens under Selection.</div>
+          <div id="clusters" class="paneScroll"></div>
+        </section>
+      </aside>
+    </main>
+
+    <section id="reviewView" class="view" hidden>
+      <div class="toolbar">
+        <label>Type <select id="rgType"></select></label>
+        <label>Sort <select id="rgSort"><option value="random">random sample</option><option value="words">most speech first</option><option value="video">by video</option><option value="long">longest first</option></select></label>
+        <label><input type="checkbox" id="rgUnl" checked> only undecided</label>
+        <label title="Chunks from the same video whose frames look the same become one card with a count"><input type="checkbox" id="rgStack" checked> stack look-alikes</label>
+        <span class="count" id="rgCount"></span>
+        <button id="rgAll">Select all</button><button id="rgNone" disabled>Clear selection</button>
+        <button class="prune" id="rgPrune" disabled title="Cut these chunks out of the videos and the tables">Prune selected</button>
+        <button class="picture" id="rgPicture" disabled title="Keep audio and transcript, drop the picture">Picture only</button>
+        <button class="keep" id="rgKeep" disabled>Keep selected</button><button id="rgClear" disabled title="Remove the labels of the selected chunks">Clear labels</button>
+        <span class="meta" id="rgLegend" style="flex-basis:100%"></span>
+      </div>
+      <div class="scroll" id="rgScroll"><div id="rgGrid"></div><button class="more" id="rgMoreBtn" hidden>Show more</button></div>
+    </section>
+
+    <section id="gapsView" class="view" hidden>
+      <div class="toolbar">
+        <label>Type <select id="gSig">
+          <option value="dead">Dead air: silent, black or still picture</option>
+          <option value="silentMoving">Silent, picture moving</option>
+          <option value="sound">Sound, no transcript</option>
+          <option value="mixed">Mixed (partly silent)</option>
+          <option value="unmeasured">Not measured yet</option>
+          <option value="all">All</option></select></label>
+        <label>Where <select id="gKind"><option value="all">anywhere</option><option value="0">before the first words</option><option value="1">between chunks</option><option value="2">after the last words</option><option value="3">videos never transcribed</option></select></label>
+        <label>At least <select id="gMin"><option value="120">2 min</option><option value="300">5 min</option><option value="600">10 min</option></select></label>
+        <label>Sort <select id="gSort"><option value="long">longest first</option><option value="video">by video</option><option value="silent">most silent first</option><option value="loud">least silent first</option></select></label>
+        <label><input type="checkbox" id="gUnl" checked> only undecided</label>
+        <span class="count" id="gapsCount"></span>
+        <button id="gAll">Select all</button><button id="gNone" disabled>Clear selection</button>
+        <button class="prune" id="gPrune" disabled title="Cut these stretches out of the videos">Prune selected</button>
+        <button class="keep" id="gKeep" disabled>Keep selected</button><button id="gClear" disabled title="Remove the labels of the selected stretches">Clear labels</button>
+        <span class="meta" id="gapsLegend" style="flex-basis:100%"></span>
+      </div>
+      <div class="scroll" id="gapsScroll"><div id="gapsGrid"></div><button class="more" id="gapsMore" hidden>Show more</button></div>
+    </section>
+
+    <section id="videosView" class="view" hidden>
+      <div class="toolbar">
+        <input type="search" id="vSearch" placeholder="Title or file…" aria-label="Filter videos by title or file">
+        <label>Show <select id="vFilter"><option value="all">all videos</option><option value="ds">in the dataset</option><option value="nods">never transcribed</option><option value="meas">measured</option><option value="lab">with a decision</option></select></label>
+        <label>Sort <select id="vSort"><option value="dead">most dead air</option><option value="notr">least transcript</option><option value="black">most black picture</option><option value="still">most still picture</option><option value="long">longest</option><option value="file">file name</option></select></label>
+        <span class="count" id="vidCount"></span>
+        <div id="vidLegend"></div>
+      </div>
+      <div class="scroll">
+        <div class="vhead"><span>start → end</span><span>video</span><span>transcript</span><span>dead air</span><span>black</span><span>still</span><span></span><span>decision</span></div>
+        <div id="vidRows"></div><button class="more" id="vidMore" hidden>Show more</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <video id="vid" controls playsinline preload="auto"></video>
+  <div class="dbody">
+    <div id="dTitle"></div>
+    <div class="meta" id="dMeta"></div>
+    <div id="tlWrap" hidden>
+      <canvas id="tlOver" title="The whole video. Click to jump there."></canvas>
+      <canvas id="tlDetail" title="Click to play from here. Drag to mark a range. Scroll to zoom."></canvas>
+      <div class="tlkey">
+        <span><i class="sw" style="background:#4d7ea8"></i>transcript</span><span><i class="sw" style="background:#8c4a40"></i>flagged junk</span><span><i class="sw" style="background:#8a6a2c"></i>flagged picture-only</span>
+        <span><i class="sw" style="background:#c9952f"></i>black picture</span><span><i class="sw" style="background:#8a6fd1"></i>still picture</span>
+        <span><i class="sw" style="background:#9fb4c8"></i>sound level</span><span><i class="sw" style="background:#c2412d"></i>silent</span>
+        <span class="meta" id="tlInfo"></span>
+      </div>
+      <div class="row" id="tlRange" hidden>
+        <span>Marked <b id="tlRangeText"></b></span>
+        <button class="prune" id="tlPrune">Prune this range</button><button class="keep" id="tlKeep">Keep this range</button>
+        <button id="tlClear">Clear its label</button><button id="tlPlay">Play it</button><button id="tlCancel">Unmark</button>
+      </div>
+    </div>
+    <div id="dText"></div>
+    <div class="cap" id="dCap"></div>
+    <div class="row acts">
+      <button class="prune" data-l="prune">Prune (P)</button>
+      <button class="picture" data-l="picture">Picture only (O)</button>
+      <button class="keep" data-l="keep">Keep (K)</button>
+      <button data-l="clear">Clear</button>
+      <button id="dPrev">← Prev</button><button id="dNext">Next →</button><button id="dClose">Close (Esc)</button>
+    </div>
+  </div>
+</dialog>
+
+<script src="/atlas/app/core.js"></script>
+<script src="/atlas/app/map.js"></script>
+<script src="/atlas/app/select-tools.js"></script>
+<script src="/atlas/app/video-tools.js"></script>
+<script src="/atlas/app/collapse.js"></script>
+<script src="/atlas/app/review-grid.js"></script>
+<script>
+// side panel tabs; a new selection brings the Selection pane forward
+function showPane(id) {
+  document.querySelectorAll("aside .pane").forEach((p) => (p.hidden = p.id !== id));
+  document.querySelectorAll("[data-pane]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pane === id)));
+}
+document.querySelectorAll("[data-pane]").forEach((b) => (b.onclick = () => showPane(b.dataset.pane)));
+new MutationObserver(() => {
+  const t = $("selCount").textContent, some = !/^nothing/.test(t);
+  $("sideSelTab").textContent = some ? "Selection (" + t.split(" ")[0] + ")" : "Selection";
+  if (some) showPane("selBox");
+}).observe($("selCount"), { childList: true, characterData: true, subtree: true });
+boot();
+</script>
+</body>
+</html>

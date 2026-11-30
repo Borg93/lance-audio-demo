@@ -4,6 +4,10 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<script>
+			// The wall is drawn with WebGPU. A browser without it gets the plain card page, which searches by keywords.
+			if (!navigator.gpu && !location.pathname.endsWith('simple.html')) location.replace('simple.html');
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

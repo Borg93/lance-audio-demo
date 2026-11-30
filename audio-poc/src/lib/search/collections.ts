@@ -56,6 +56,74 @@ export interface Collection {
 	items: Item[];
 	/** One entry per index file, in row order. */
 	indexes: { filename: string; count: number }[];
+	/** Set for an archive export: several int8 vector sets ("legs") over the same rows, one row per item. */
+	archive?: { dimensions: number; legs: string[]; scoreFloor: number } | undefined;
+}
+
+/** The archive export (scripts/eg2/export_static.py): `meta.json` + `rows.json` + one `<leg>.i8` per vector set. */
+interface ArchiveMeta {
+	count: number;
+	dim: number;
+	quant: 'int8';
+	legs: string[];
+	score_floor?: number;
+	docs: { id: string; title: string; media: string }[];
+}
+interface ArchiveRows {
+	doc: number[];
+	/** Chunk id inside its recording; names the preview clip. */
+	c: number[];
+	/** Start and end on the recording's playlist, in seconds. */
+	start: number[];
+	end: number[];
+}
+
+/** On this archive a query that matches scores about 0.82 and one that matches nothing about 0.68 (measured 2026-11-30). */
+export const ARCHIVE_SCORE_FLOOR = 0.72;
+
+async function loadArchive(meta: ArchiveMeta, base: string, fetcher: typeof fetch): Promise<Collection> {
+	const res = await fetcher(new URL('rows.json', base));
+	if (!res.ok) throw new Error(`The rows.json manifest is unavailable (${res.status}).`);
+	const rows = (await res.json()) as ArchiveRows;
+	const stems = meta.docs.map((d) => d.media.split('/').at(-2) ?? d.id);
+	const items = rows.doc.map((d, i): VideoItem => {
+		const doc = meta.docs[d]!;
+		const stem = stems[d]!;
+		const start = rows.start[i]!;
+		const end = rows.end[i]!;
+		return {
+			id: `${stem}:${rows.c[i]}`,
+			type: 'video',
+			title: doc.title,
+			topic: 'Presskonferens',
+			src: doc.media,
+			poster: `${base}clips/${stem}/${rows.c[i]}.jpg`,
+			preview: `${base}clips/${stem}/${rows.c[i]}.mp4`,
+			aspectRatio: 5 / 4,
+			durationSeconds: Math.max(0, end - start),
+			duration: formatDuration(start),
+			startSeconds: start,
+			endSeconds: end,
+			sidecar: `${base}sidecar/${stem}.json`,
+		};
+	});
+	return {
+		items,
+		indexes: [],
+		archive: { dimensions: meta.dim, legs: meta.legs, scoreFloor: meta.score_floor ?? ARCHIVE_SCORE_FLOOR },
+	};
+}
+
+/**
+ * The absolute URL of the data folder, ending in `/`: this site's /data/ (the Space's demo set), or an archive
+ * export elsewhere, such as a Hugging Face bucket (VITE_DATA_BASE at build time, or ?data= while developing).
+ */
+export function dataBase(): string {
+	const wanted =
+		(import.meta.env.DEV && new URLSearchParams(location.search).get('data')) ||
+		(import.meta.env.VITE_DATA_BASE as string | undefined) ||
+		'/data/';
+	return new URL(wanted.endsWith('/') ? wanted : wanted + '/', location.href).href;
 }
 
 /** `m:ss`, or `h:mm:ss` from an hour. */
@@ -72,6 +140,12 @@ function resolve(path: string, base: string): string {
 
 /** Fetch the three manifests under `base` (an absolute URL ending in `/`) and build the items. */
 export async function loadCollection(base: string, fetcher: typeof fetch = fetch): Promise<Collection> {
+	// An archive export announces itself with a meta.json; the Space's demo data has three manifests instead.
+	const metaRes = await fetcher(new URL('meta.json', base)).catch(() => null);
+	if (metaRes?.ok) {
+		const meta = (await metaRes.json()) as ArchiveMeta;
+		if (Array.isArray(meta.legs) && meta.quant === 'int8') return loadArchive(meta, base, fetcher);
+	}
 	const read = async <A>(name: string): Promise<Manifest<A>> => {
 		const res = await fetcher(new URL(name, base));
 		if (!res.ok) throw new Error(`The ${name} manifest is unavailable (${res.status}).`);

@@ -2,11 +2,11 @@
 	/** A bare check of the search worker: load the model and the index, embed a text, list the hits. */
 	import { onMount } from 'svelte';
 	import { SearchClient } from '#lib/search/client.svelte.ts';
-	import { loadCollection } from '#lib/search/collections.ts';
+	import { dataBase, loadCollection } from '#lib/search/collections.ts';
 
 	const titles = new Map<string, string>();
-	loadCollection(new URL('/data/', location.href).href).then((c) =>
-		c.items.forEach((x) => titles.set(x.id, `[${x.type}] ${x.title.slice(0, 70)}`)),
+	loadCollection(dataBase()).then((c) =>
+		c.items.forEach((x) => titles.set(x.id, `[${x.type}] ${x.title.slice(0, 70)}${x.type === 'video' && x.startSeconds != null ? ` @${x.duration}` : ''}`)),
 	);
 
 	let client = $state<SearchClient | null>(null);
@@ -17,7 +17,7 @@
 	onMount(() => {
 		const c = new SearchClient();
 		client = c;
-		c.initialize(new URL('/data/', location.href).href).catch((e) => (err = String(e)));
+		c.initialize(dataBase(), new URL('/ort/', location.href).href).catch((e) => (err = String(e)));
 		return () => c.destroy();
 	});
 

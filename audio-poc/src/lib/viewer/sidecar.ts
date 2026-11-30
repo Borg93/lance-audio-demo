@@ -56,7 +56,12 @@ export async function loadSidecar(url: string, signal?: AbortSignal): Promise<Si
 	return data;
 }
 
-const nameOf = (s: Sidecar, id: string | undefined) => (id ? (s.speakers?.[id] ?? id) : undefined);
+/** A diarization id with no name reads as a person: SPEAKER_06 is "Speaker 7". */
+const plain = (id: string) => {
+	const m = /^SPEAKER_(\d+)$/.exec(id);
+	return m ? `Speaker ${Number(m[1]) + 1}` : id;
+};
+const nameOf = (s: Sidecar, id: string | undefined) => (id ? (s.speakers?.[id] ?? plain(id)) : undefined);
 
 /** The transcript lines, in time order; words keep their leading space so a line reads as the segment's text. */
 export function transcriptLines(s: Sidecar): TranscriptLine[] {
