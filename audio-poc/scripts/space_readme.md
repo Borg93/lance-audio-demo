@@ -5,6 +5,7 @@ colorFrom: yellow
 colorTo: blue
 sdk: static
 pinned: false
+header: mini
 short_description: Search Swedish government press conferences in the browser
 ---
 
@@ -20,5 +21,5 @@ Everything runs in the browser:
 - Drop a picture, a sound or a film to search with it.
 - Click a television to play the whole recording from that moment, with transcript and speakers.
 
-Vectors, word index, previews, transcripts and videos are served from the bucket `Gabriel/press-conference-videos`.
+Vectors, word index, previews, transcripts and videos are served from the bucket `Riksarkivet/press-conference-videos`.
 Needs a browser with WebGPU (recent Chrome or Edge) for search by meaning.

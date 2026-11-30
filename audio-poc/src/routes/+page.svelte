@@ -66,6 +66,13 @@
 	/** Rank scores to the wall's scale (the floor to 1), so the best hit reads as the strongest. */
 	const toWallScore = (value: number, top: number) => 0.72 + 0.27 * (top > 0 ? value / top : 0);
 
+	/** An archive's items are moments of longer recordings: how many recordings there are. */
+	const recordings = $derived.by(() => {
+		if (!words) return 0;
+		const seen = new Set<string>();
+		for (const x of items) if (x.type === 'video') seen.add(x.src);
+		return seen.size;
+	});
 	const counts = $derived({
 		image: items.filter((x) => x.type === 'image').length,
 		audio: items.filter((x) => x.type === 'audio').length,
@@ -275,7 +282,13 @@
 			<span class="mark" aria-hidden="true"></span>
 			<div>
 				<h1>Archive Wall</h1>
-				<p>{counts.video} films · {counts.audio} sounds · {counts.image} stills</p>
+				<p>
+					{#if recordings}
+						{counts.video.toLocaleString('en')} moments from {recordings.toLocaleString('en')} press conferences
+					{:else}
+						{counts.video} films · {counts.audio} sounds · {counts.image} stills
+					{/if}
+				</p>
 			</div>
 		</div>
 		<div class={['model', client?.state.phase]} title={client?.state.label}>
@@ -355,7 +368,7 @@
 				>
 			</div>
 		{/if}
-		<p class="caption" aria-live="polite">
+		<p class={['caption', error && 'alert', !error && lastQuery && 'found']} aria-live="polite">
 			{#if error}
 				<span class="err">{error}</span>
 			{:else if lastQuery}
@@ -710,12 +723,34 @@
 			transform: rotate(360deg);
 		}
 	}
+	/* The line under the search bar sits on a moving wall of pictures, so it carries its own dark plate. */
 	.caption {
-		margin: 8px 4px 0;
+		width: fit-content;
+		max-width: 100%;
+		margin: 10px auto 0;
+		padding: 5px 14px;
+		border-radius: 999px;
 		text-align: center;
-		font-size: 12px;
-		color: var(--muted);
-		text-shadow: 0 1px 3px #000;
+		font-size: 13px;
+		color: #d9cdb6;
+		background: #0c0a08d9;
+		border: 1px solid var(--line-soft);
+		backdrop-filter: blur(6px);
+	}
+	.caption.found {
+		color: var(--ink);
+		border-color: var(--line);
+	}
+	.caption.alert {
+		font-size: 14px;
+		font-weight: 600;
+		padding: 8px 18px;
+		background: #2a1208f2;
+		border-color: #ff8a5c;
+		box-shadow: 0 6px 24px #000a;
+	}
+	.caption.alert .err {
+		color: #ffc7a8;
 	}
 	.caption em {
 		color: var(--ink);

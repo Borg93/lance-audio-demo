@@ -11,7 +11,7 @@ Pruning is only in the playlist: index.m4s keeps every byte, so a prune decision
 small text file. Playlists carry full bucket URLs because Hugging Face redirects each file to a signed
 CDN address, which breaks relative names.
 
-    python3 scripts/quality/make_hls.py --bucket Gabriel/press-conference-videos --out <dir> [--only T0000234_00001.mp4 …]
+    python3 scripts/quality/make_hls.py --bucket Riksarkivet/press-conference-videos --out <dir> [--only T0000234_00001.mp4 …]
     python3 scripts/quality/make_hls.py --bucket … --out <dir> --upload --delete-local     # all videos, resumable
 """
 

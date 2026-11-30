@@ -548,6 +548,8 @@
 		let ema = 16.7;
 		let slowFrames = 0;
 		let fastFrames = 0;
+		let drops = 0;
+		let raiseAfter = 0;
 		let lastDraw = 0;
 		let lastNow = 0;
 
@@ -676,10 +678,15 @@
 					if (slowFrames > 8 && scale > 0.5) {
 						scale = Math.max(0.5, scale * 0.8);
 						slowFrames = 0;
+						// Changing the size redraws the whole wall, which reads as a flicker of every set at once: after
+						// stepping down, stay there for a good while, and after a second step down stay for good.
+						drops++;
+						raiseAfter = drops > 1 ? Infinity : now + 45_000;
 						fit();
-					} else if (fastFrames > 240 && scale < maxScale) {
+					} else if (fastFrames > 600 && scale < maxScale && now > raiseAfter) {
 						scale = Math.min(maxScale, scale * 1.1);
 						fastFrames = 0;
+						raiseAfter = now + 20_000;
 						fit();
 					}
 				}

@@ -93,7 +93,7 @@
 <script type="module">
 // Everything runs in the browser. The data (vectors, keyword index, clips, videos) sits in a public
 // Hugging Face bucket; the query is embedded here with EmbeddingGemma 2 and matched against the stored vectors.
-const DATA = new URL(new URLSearchParams(location.search).get("data") || "https://huggingface.co/buckets/Gabriel/press-conference-videos/resolve/eg2", location.href).href.replace(/\/$/, "");
+const DATA = new URL(new URLSearchParams(location.search).get("data") || "https://huggingface.co/buckets/Riksarkivet/press-conference-videos/resolve/eg2", location.href).href.replace(/\/$/, "");
 const W = { text: 1.0, bm25: 1.0, frame: 0.5, audio: 0.5 };   // weights of the ranked lists in the fusion
 const K = 60, RRF_K = 60, SHOWN = 48;
 const $ = (id) => document.getElementById(id);

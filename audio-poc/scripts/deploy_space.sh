@@ -5,8 +5,8 @@
 # The Space keeps whatever visibility it has; this only replaces its files.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
-SPACE="${SPACE:-Gabriel/presskonferenser}"
-DATA_BASE="${DATA_BASE:-https://huggingface.co/buckets/Gabriel/press-conference-videos/resolve/eg2/}"
+SPACE="${SPACE:-Riksarkivet/presskonferenser}"
+DATA_BASE="${DATA_BASE:-https://huggingface.co/buckets/Riksarkivet/press-conference-videos/resolve/eg2/}"
 cd "$here"
 VITE_DATA_BASE="$DATA_BASE" bun run build
 rm -rf build/dev                                    # the worker test page is for development only

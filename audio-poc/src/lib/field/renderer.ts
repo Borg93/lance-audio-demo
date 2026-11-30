@@ -399,12 +399,15 @@ export async function createFieldRenderer(
 				const hum = 1 + 0.035 * std.sin((su.y - time * 0.11) * 9.42);
 				// A few sets (about one in thirty) have a loose connection: now and then, for a second or so, the picture
 				// dips and shivers and a dark band rolls up the tube. The rest only breathe, as before.
-				const faulty = std.step(0.966, std.fract(seed * 13.37));
-				const spell = std.step(0.8, hash21(d.vec2f(std.floor(time * 0.6 + seed * 31), seed * 17)));
+				// Which sets, and when, comes from each set's own seed: no two share a clock, so they never go together.
+				const faulty = std.step(0.955, hash21(d.vec2f(seed * 91.7, seed * 13.37)));
+				const ownClock = time * (0.45 + 0.3 * std.fract(seed * 5.71)) + seed * 113;
+				const spell = std.step(0.72, hash21(d.vec2f(std.floor(ownClock), seed * 17)));
 				const fault = faulty * spell;
 				const shiver = 0.2 + 0.16 * std.sin(time * 43 + seed * 9) + 0.08 * std.sin(time * 97);
 				const rollBand = std.smoothstep(0.16, 0, std.abs(std.fract(su.y + time * 0.8 + seed) - 0.5));
-				const flicker = (1 + 0.01 * std.sin(time * 57 + seed * 40) - fault * shiver) * (1 - fault * 0.45 * rollBand);
+				// No shared shimmer: a steady set is steady, only a faulty one moves.
+				const flicker = (1 - fault * shiver) * (1 - fault * 0.45 * rollBand);
 				const luma = std.dot(picture, d.vec3f(0.2126, 0.7152, 0.0722));
 				tube = std.mix(d.vec3f(luma), picture, 0.82) * d.vec3f(1.05, 1.0, 0.88);
 				tube = tube * scan * vignette * hum * flicker * (1.1 + 0.1 * card.info.w);
