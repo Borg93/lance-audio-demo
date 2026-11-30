@@ -1,0 +1,37 @@
+node_modules
+
+# Output
+.output
+.vercel
+.netlify
+.wrangler
+.cloudflare
+/.svelte-kit
+/build
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.*
+!.env.example
+!.env.test
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# demo data, rebuilt by scripts/fetch_space_data.sh
+/static/data/
+/static/fonts/
+/static/ort/
+/e2e/fixtures/*.mp4
+/e2e/fixtures/*.jpg
+
+# machine-specific e2e files (absolute paths, session logs)
+/.playwright-cli/
+/.playwright/cli.cpu.json
+/e2e/cli/demo.js
+/e2e/cli/fixtures.js

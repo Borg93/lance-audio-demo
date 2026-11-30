@@ -1,0 +1,22 @@
+{
+	"browser": {
+		"browserName": "chromium",
+		"isolated": true,
+		"launchOptions": {
+			"headless": true,
+			"chromiumSandbox": false,
+			"channel": "chromium",
+			"env": { "DRI_PRIME": "pci-0000_47_00_0", "MESA_VK_DEVICE_SELECT_FORCE_DEFAULT_DEVICE": "1" },
+			"args": [
+				"--enable-unsafe-webgpu",
+				"--use-angle=vulkan",
+				"--use-vulkan=native",
+				"--disable-vulkan-surface",
+				"--enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan,WebGPU",
+				"--ignore-gpu-blocklist",
+				"--autoplay-policy=no-user-gesture-required"
+			]
+		},
+		"contextOptions": { "viewport": { "width": 1440, "height": 900 } }
+	}
+}

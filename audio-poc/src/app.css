@@ -1,0 +1,88 @@
+/*
+ * The archive look: a dark studio, warm tube light, paper-coloured type and amber phosphor for what is live.
+ * Colours are tokens here; components use only the tokens.
+ */
+@font-face {
+	font-family: 'Atlas Inter';
+	src: url('/fonts/inter-400.ttf') format('truetype');
+	font-weight: 400;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Atlas Inter';
+	src: url('/fonts/inter-600.ttf') format('truetype');
+	font-weight: 500 600;
+	font-display: swap;
+}
+
+:root {
+	color-scheme: dark;
+	--bg: #0b0a08;
+	--bg-glow: #1a140d;
+	--panel: #15120ecc;
+	--panel-solid: #15120e;
+	--line: #3b3226;
+	--line-soft: #2a241c;
+	--ink: #efe4cc;
+	--muted: #a39479;
+	--faint: #6d624f;
+	/* Phosphor: amber for what is live (playhead, current line), green for signal (waveforms). */
+	--phosphor: #ffb347;
+	--phosphor-ink: #1a1105;
+	--phosphor-soft: #ffb34722;
+	--signal: #8dffb4;
+	--danger: #ff7a5c;
+	/* Speakers: one muted tube-era hue each. */
+	--spk-0: #e9a23b;
+	--spk-1: #5fb3a9;
+	--spk-2: #c96f4a;
+	--spk-3: #9aa85a;
+	--spk-4: #a58bc9;
+	--spk-5: #6f9fd8;
+	--spk-6: #d98aa6;
+	--spk-7: #c9b458;
+	--radius: 10px;
+	--font: 'Atlas Inter', system-ui, sans-serif;
+	--mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, monospace;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	height: 100%;
+	background: radial-gradient(120% 90% at 50% 40%, var(--bg-glow), var(--bg) 70%);
+	background-color: var(--bg);
+	color: var(--ink);
+	font-family: var(--font);
+	font-size: 14px;
+	-webkit-font-smoothing: antialiased;
+	overflow: hidden;
+}
+
+button {
+	font: inherit;
+	color: inherit;
+}
+
+:focus-visible {
+	outline: 2px solid var(--phosphor);
+	outline-offset: 2px;
+}
+
+.mono {
+	font-family: var(--mono);
+	font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	* {
+		transition-duration: 0ms !important;
+		animation-duration: 0ms !important;
+	}
+}

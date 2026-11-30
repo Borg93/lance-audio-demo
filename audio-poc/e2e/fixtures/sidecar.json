@@ -1,0 +1,307 @@
+{
+	"language": "en",
+	"speakers": {
+		"SPEAKER_00": "Moderator (fixture)",
+		"SPEAKER_01": "Archivist (fixture)",
+		"SPEAKER_02": "Reporter (fixture)"
+	},
+	"segments": [
+		{
+			"start": 0.0,
+			"end": 2.6,
+			"speaker": "SPEAKER_00",
+			"text": "Good afternoon and welcome to this press conference about the new archive",
+			"words": [
+				{
+					"start": 0.0,
+					"end": 0.22,
+					"text": "Good"
+				},
+				{
+					"start": 0.22,
+					"end": 0.43,
+					"text": "afternoon"
+				},
+				{
+					"start": 0.43,
+					"end": 0.65,
+					"text": "and"
+				},
+				{
+					"start": 0.65,
+					"end": 0.87,
+					"text": "welcome"
+				},
+				{
+					"start": 0.87,
+					"end": 1.08,
+					"text": "to"
+				},
+				{
+					"start": 1.08,
+					"end": 1.3,
+					"text": "this"
+				},
+				{
+					"start": 1.3,
+					"end": 1.52,
+					"text": "press"
+				},
+				{
+					"start": 1.52,
+					"end": 1.73,
+					"text": "conference"
+				},
+				{
+					"start": 1.73,
+					"end": 1.95,
+					"text": "about"
+				},
+				{
+					"start": 1.95,
+					"end": 2.17,
+					"text": "the"
+				},
+				{
+					"start": 2.17,
+					"end": 2.38,
+					"text": "new"
+				},
+				{
+					"start": 2.38,
+					"end": 2.6,
+					"text": "archive"
+				}
+			]
+		},
+		{
+			"start": 2.8,
+			"end": 5.6,
+			"speaker": "SPEAKER_01",
+			"text": "Thank you. We digitised the films last spring and today they are searchable",
+			"words": [
+				{
+					"start": 2.8,
+					"end": 3.02,
+					"text": "Thank"
+				},
+				{
+					"start": 3.02,
+					"end": 3.23,
+					"text": "you."
+				},
+				{
+					"start": 3.23,
+					"end": 3.45,
+					"text": "We"
+				},
+				{
+					"start": 3.45,
+					"end": 3.66,
+					"text": "digitised"
+				},
+				{
+					"start": 3.66,
+					"end": 3.88,
+					"text": "the"
+				},
+				{
+					"start": 3.88,
+					"end": 4.09,
+					"text": "films"
+				},
+				{
+					"start": 4.09,
+					"end": 4.31,
+					"text": "last"
+				},
+				{
+					"start": 4.31,
+					"end": 4.52,
+					"text": "spring"
+				},
+				{
+					"start": 4.52,
+					"end": 4.74,
+					"text": "and"
+				},
+				{
+					"start": 4.74,
+					"end": 4.95,
+					"text": "today"
+				},
+				{
+					"start": 4.95,
+					"end": 5.17,
+					"text": "they"
+				},
+				{
+					"start": 5.17,
+					"end": 5.38,
+					"text": "are"
+				},
+				{
+					"start": 5.38,
+					"end": 5.6,
+					"text": "searchable"
+				}
+			]
+		},
+		{
+			"start": 5.9,
+			"end": 7.8,
+			"speaker": "SPEAKER_02",
+			"text": "Can you say more about how the search works on spoken words",
+			"words": [
+				{
+					"start": 5.9,
+					"end": 6.06,
+					"text": "Can"
+				},
+				{
+					"start": 6.06,
+					"end": 6.22,
+					"text": "you"
+				},
+				{
+					"start": 6.22,
+					"end": 6.38,
+					"text": "say"
+				},
+				{
+					"start": 6.38,
+					"end": 6.53,
+					"text": "more"
+				},
+				{
+					"start": 6.53,
+					"end": 6.69,
+					"text": "about"
+				},
+				{
+					"start": 6.69,
+					"end": 6.85,
+					"text": "how"
+				},
+				{
+					"start": 6.85,
+					"end": 7.01,
+					"text": "the"
+				},
+				{
+					"start": 7.01,
+					"end": 7.17,
+					"text": "search"
+				},
+				{
+					"start": 7.17,
+					"end": 7.33,
+					"text": "works"
+				},
+				{
+					"start": 7.33,
+					"end": 7.48,
+					"text": "on"
+				},
+				{
+					"start": 7.48,
+					"end": 7.64,
+					"text": "spoken"
+				},
+				{
+					"start": 7.64,
+					"end": 7.8,
+					"text": "words"
+				}
+			]
+		},
+		{
+			"start": 8.0,
+			"end": 11.8,
+			"speaker": "SPEAKER_01",
+			"text": "Every film is transcribed and the speakers are separated so you can follow who says what",
+			"words": [
+				{
+					"start": 8.0,
+					"end": 8.24,
+					"text": "Every"
+				},
+				{
+					"start": 8.24,
+					"end": 8.47,
+					"text": "film"
+				},
+				{
+					"start": 8.47,
+					"end": 8.71,
+					"text": "is"
+				},
+				{
+					"start": 8.71,
+					"end": 8.95,
+					"text": "transcribed"
+				},
+				{
+					"start": 8.95,
+					"end": 9.19,
+					"text": "and"
+				},
+				{
+					"start": 9.19,
+					"end": 9.43,
+					"text": "the"
+				},
+				{
+					"start": 9.43,
+					"end": 9.66,
+					"text": "speakers"
+				},
+				{
+					"start": 9.66,
+					"end": 9.9,
+					"text": "are"
+				},
+				{
+					"start": 9.9,
+					"end": 10.14,
+					"text": "separated"
+				},
+				{
+					"start": 10.14,
+					"end": 10.38,
+					"text": "so"
+				},
+				{
+					"start": 10.38,
+					"end": 10.61,
+					"text": "you"
+				},
+				{
+					"start": 10.61,
+					"end": 10.85,
+					"text": "can"
+				},
+				{
+					"start": 10.85,
+					"end": 11.09,
+					"text": "follow"
+				},
+				{
+					"start": 11.09,
+					"end": 11.33,
+					"text": "who"
+				},
+				{
+					"start": 11.33,
+					"end": 11.56,
+					"text": "says"
+				},
+				{
+					"start": 11.56,
+					"end": 11.8,
+					"text": "what"
+				}
+			]
+		}
+	]
+}

@@ -1,0 +1,49 @@
+{
+	"name": "audio-poc",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#lib/*": "./src/lib/*"
+	},
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"preview": "vite preview",
+		"predev": "bun scripts/copy_ort.mjs",
+		"prebuild": "bun scripts/copy_ort.mjs",
+		"prepare": "svelte-kit sync || echo \"\"",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"lint": "oxlint .",
+		"fmt": "rsvelte-fmt . && oxfmt .",
+		"fmt:check": "rsvelte-fmt --check . && oxfmt --check .",
+		"data": "bash scripts/fetch_space_data.sh",
+		"e2e:search": "bun e2e/search-check.mjs"
+	},
+	"dependencies": {
+		"@huggingface/transformers": "^4.3.2",
+		"@lucide/svelte": "^1.82.0",
+		"typegpu": "^0.12.12"
+	},
+	"devDependencies": {
+		"@rsvelte/fmt": "^0.7.27",
+		"@rsvelte/oxlint-plugin": "^0.2.6",
+		"@sveltejs/adapter-static": "^4.0.1",
+		"@sveltejs/kit": "^3.2.0",
+		"@sveltejs/vite-plugin-svelte": "^7.3.1",
+		"@webgpu/types": "^0.1.74",
+		"eslint-plugin-typegpu": "^0.12.1",
+		"oxfmt": "0.80.0",
+		"oxlint": "1.95.0",
+		"playwright-core": "1.57.0",
+		"svelte": "^5.57.3",
+		"svelte-check": "^4.7.8",
+		"typescript": "npm:tsover@^6.0.2",
+		"unplugin-typegpu": "^0.12.9",
+		"vite": "^8.3.8"
+	},
+	"overrides": {
+		"typescript": "npm:tsover@^6.0.2"
+	},
+	"packageManager": "bun@1.3.13"
+}
