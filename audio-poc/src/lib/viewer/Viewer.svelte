@@ -8,7 +8,16 @@
 	 * F goes fullscreen, Escape closes, and [ / ] move to the previous or next hit.
 	 */
 	import type { Attachment } from 'svelte/attachments';
-	import { ChevronLeft, ChevronRight, Maximize2, Minimize2, RotateCcw, Search, X } from '@lucide/svelte';
+	import {
+		ChevronLeft,
+		ChevronRight,
+		ExternalLink,
+		Maximize2,
+		Minimize2,
+		RotateCcw,
+		Search,
+		X,
+	} from '@lucide/svelte';
 	import type { Item } from '#lib/search/types.ts';
 	import { speakerTurns, transcriptLines } from './sidecar.ts';
 	import { formatClock } from './timeline.ts';
@@ -65,6 +74,12 @@
 	);
 
 	let tab = $state<'transcript' | 'speakers'>('transcript');
+
+	/** What the source link says: the archive's own name for the recording when the link goes there. */
+	const sourceLabel = $derived.by(() => {
+		const m = /^https:\/\/sok\.riksarkivet\.se\/bildvisning\/([^/?#]+)/.exec(item.source ?? '');
+		return m ? `Riksarkivet · ${m[1]}` : 'Source';
+	});
 
 	/** An archive hit is a moment of a longer recording: where it is, and what is said in it. */
 	const moment = $derived(
@@ -319,7 +334,10 @@
 						</div>
 					{/if}
 					{#if item.description && item.description !== item.title}<p>{item.description}</p>{/if}
-					{#if item.source}<a href={item.source} target="_blank" rel="noreferrer noopener">Source</a>{/if}
+					{#if item.source}<a class="source" href={item.source} target="_blank" rel="noreferrer noopener"
+							><ExternalLink size={13} />
+							{sourceLabel}</a
+						>{/if}
 				</footer>
 			{/if}
 		</div>
@@ -693,5 +711,18 @@
 	footer a {
 		color: var(--phosphor);
 		font-size: 12px;
+	}
+	footer a.source {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		margin-top: 10px;
+		padding: 4px 10px;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		text-decoration: none;
+	}
+	footer a.source:hover {
+		border-color: var(--phosphor);
 	}
 </style>

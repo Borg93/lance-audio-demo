@@ -105,6 +105,8 @@ async function loadArchive(meta: ArchiveMeta, base: string, fetcher: typeof fetc
 			startSeconds: start,
 			endSeconds: end,
 			sidecar: `${base}sidecar/${stem}.json`,
+			// The recording's page in the National Archives' own viewer: T0001646_00001 is volume T0001646.
+			source: `https://sok.riksarkivet.se/bildvisning/${stem.split('_')[0]}`,
 		};
 	});
 	return {

@@ -397,17 +397,24 @@ export async function createFieldRenderer(
 				const scan = 1 - scanAmount * (0.5 + 0.5 * std.cos(linePhase * 6.2831853));
 				const vignette = 1 - 0.55 * std.pow(std.min(std.length(cc) * 0.72, 1), 3);
 				const hum = 1 + 0.035 * std.sin((su.y - time * 0.11) * 9.42);
-				// A few sets (about one in thirty) have a loose connection: now and then, for a second or so, the picture
-				// dips and shivers and a dark band rolls up the tube. The rest only breathe, as before.
+				// A few sets (about one in twelve) have a loose connection. Each of them acts up about every 15 seconds,
+				// give or take 5, for a second and a half: the picture shivers hard, drops out for single frames and a
+				// dark band rolls up the tube. The rest are steady.
 				// Which sets, and when, comes from each set's own seed: no two share a clock, so they never go together.
-				const faulty = std.step(0.955, hash21(d.vec2f(seed * 91.7, seed * 13.37)));
-				const ownClock = time * (0.45 + 0.3 * std.fract(seed * 5.71)) + seed * 113;
-				const spell = std.step(0.72, hash21(d.vec2f(std.floor(ownClock), seed * 17)));
+				const faulty = std.step(0.915, hash21(d.vec2f(seed * 91.7, seed * 13.37)));
+				// The set's own clock, in 15-second turns; in each turn the fault starts at a random point of the first
+				// 5 seconds, so two faults of one set are 10 to 20 seconds apart and no two sets keep time together.
+				const ownTime = time + seed * 977;
+				const turn = std.floor(ownTime / 15);
+				const since = ownTime - turn * 15 - 5 * hash21(d.vec2f(turn, seed * 17));
+				const spell = std.step(0, since) * std.step(since, 1.6);
 				const fault = faulty * spell;
-				const shiver = 0.2 + 0.16 * std.sin(time * 43 + seed * 9) + 0.08 * std.sin(time * 97);
+				const shiver = 0.34 + 0.24 * std.sin(time * 43 + seed * 9) + 0.1 * std.sin(time * 97);
+				// Single frames where the picture almost goes: about one in six while the fault lasts.
+				const dropout = 0.75 * std.step(0.84, hash21(d.vec2f(std.floor(time * 13), seed * 7.7)));
 				const rollBand = std.smoothstep(0.16, 0, std.abs(std.fract(su.y + time * 0.8 + seed) - 0.5));
 				// No shared shimmer: a steady set is steady, only a faulty one moves.
-				const flicker = (1 - fault * shiver) * (1 - fault * 0.45 * rollBand);
+				const flicker = (1 - fault * shiver) * (1 - fault * 0.6 * rollBand) * (1 - fault * dropout);
 				const luma = std.dot(picture, d.vec3f(0.2126, 0.7152, 0.0722));
 				tube = std.mix(d.vec3f(luma), picture, 0.82) * d.vec3f(1.05, 1.0, 0.88);
 				tube = tube * scan * vignette * hum * flicker * (1.1 + 0.1 * card.info.w);

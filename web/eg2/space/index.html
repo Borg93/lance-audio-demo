@@ -85,7 +85,7 @@
 <dialog id="dlg">
   <div class="screen"><video id="full" controls playsinline></video></div>
   <div class="dbody">
-    <div class="title" id="dTitle"></div><div class="tape" id="dTime"></div><div id="dText"></div>
+    <div class="title" id="dTitle"></div><div class="tape" id="dTime"></div><a class="tape" id="dSource" target="_blank" rel="noreferrer noopener" style="color: var(--cyan)"></a><div id="dText"></div>
     <div class="row"><button class="key" id="dClose">STOP ■</button></div>
   </div>
 </dialog>
@@ -164,6 +164,7 @@ function play(i) {
   const doc = meta.docs[rows.doc[i]], at = rows.start[i], v = $("full");
   $("dTitle").textContent = doc.title;
   $("dTime").textContent = `BAND ${band(doc)} · ${tc(rows.o[i])} · HELA INSPELNINGEN`;
+  $("dSource").href = `https://sok.riksarkivet.se/bildvisning/${band(doc)}`; $("dSource").textContent = `RIKSARKIVET · ${band(doc)} ↗`;
   $("dText").textContent = "…"; chunkText(i).then((t) => { $("dText").textContent = t; }).catch(() => {});
   if (hls) { hls.destroy(); hls = null; }
   if (window.Hls && Hls.isSupported()) { hls = new Hls({ startPosition: at }); hls.loadSource(doc.media); hls.attachMedia(v); hls.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {})); }
